@@ -5,18 +5,38 @@
  * Wiring: PlatformCore becomes the DIDRegistry registrar, the RBACManager orchestrator
  * and the AssetNFT orchestrator. PlatformCore is NOT given any RBAC role or DID.
  */
-async function deployPlatform(ethers, { log = () => {} } = {}) {
+const DEFAULT_ADMIN_TRANSFER_DELAY = 60 * 60; // 1 hour
+
+function adminTransferDelayFromEnv() {
+  const raw = process.env.ADMIN_TRANSFER_DELAY_SECONDS;
+  if (raw === undefined || raw === "") return DEFAULT_ADMIN_TRANSFER_DELAY;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`ADMIN_TRANSFER_DELAY_SECONDS must be a whole number of seconds, got "${raw}"`);
+  }
+  return value;
+}
+
+async function deployPlatform(
+  ethers,
+  { log = () => {}, adminTransferDelay = adminTransferDelayFromEnv() } = {}
+) {
   const [deployer] = await ethers.getSigners();
 
   const didRegistry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
   await didRegistry.waitForDeployment();
+  // First block of the deployment, so the frontend can read events from here instead of 0.
+  const deployBlock = (await didRegistry.deploymentTransaction().wait()).blockNumber;
   const didAddr = await didRegistry.getAddress();
   log("DIDRegistry:", didAddr);
 
-  const rbacManager = await (await ethers.getContractFactory("RBACManager")).deploy(didAddr);
+  const rbacManager = await (await ethers.getContractFactory("RBACManager")).deploy(
+    didAddr,
+    adminTransferDelay
+  );
   await rbacManager.waitForDeployment();
   const rbacAddr = await rbacManager.getAddress();
-  log("RBACManager:", rbacAddr);
+  log("RBACManager:", rbacAddr, `(admin transfer delay ${adminTransferDelay}s)`);
 
   const assetNFT = await (await ethers.getContractFactory("AssetNFT")).deploy(rbacAddr);
   await assetNFT.waitForDeployment();
@@ -55,7 +75,21 @@ async function deployPlatform(ethers, { log = () => {} } = {}) {
     throw new Error("Wiring check failed: PlatformCore must not hold the ADMIN role");
   }
 
-  return { deployer, didRegistry, rbacManager, assetNFT, platformCore };
+  return {
+    deployer,
+    didRegistry,
+    rbacManager,
+    assetNFT,
+    platformCore,
+    deployBlock,
+    adminTransferDelay,
+    constructorArgs: {
+      DIDRegistry: [],
+      RBACManager: [didAddr, adminTransferDelay],
+      AssetNFT: [rbacAddr],
+      PlatformCore: [didAddr, rbacAddr, nftAddr]
+    }
+  };
 }
 
-module.exports = { deployPlatform };
+module.exports = { deployPlatform, DEFAULT_ADMIN_TRANSFER_DELAY };

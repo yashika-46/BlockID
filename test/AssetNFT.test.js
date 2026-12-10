@@ -9,7 +9,7 @@ describe("AssetNFT", function () {
     const DIDRegistry = await ethers.getContractFactory("DIDRegistry");
     didRegistry = await DIDRegistry.deploy();
     const RBACManager = await ethers.getContractFactory("RBACManager");
-    rbac = await RBACManager.deploy(await didRegistry.getAddress());
+    rbac = await RBACManager.deploy(await didRegistry.getAddress(), 3600);
     const AssetNFT = await ethers.getContractFactory("AssetNFT");
     nft = await AssetNFT.deploy(await rbac.getAddress());
 
@@ -69,11 +69,7 @@ describe("AssetNFT", function () {
       expect(await nft.authorizedOrchestrator()).to.equal(ethers.ZeroAddress);
     });
 
-    it("even an ADMIN or MANAGER who is not the deployer cannot set it", async function () {
-      await rbac.assignRole(user.address, 0); // user becomes ADMIN
-      await expect(
-        nft.connect(user).setOrchestrator(user.address)
-      ).to.be.revertedWith("AssetNFT: caller is not deployer");
+    it("even a MANAGER who is not the deployer cannot set it", async function () {
       await expect(
         nft.connect(manager).setOrchestrator(manager.address)
       ).to.be.revertedWith("AssetNFT: caller is not deployer");

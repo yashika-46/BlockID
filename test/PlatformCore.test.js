@@ -5,7 +5,8 @@ const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 const { deployedPlatform, seededPlatform, Role, AuditAction } = require("./helpers/fixtures");
 
 const NO_TOKEN = ethers.MaxUint256;
-const didOf = (addr) => `did:ethr:${addr.toLowerCase()}`;
+// Hardhat's chain ID is 31337 (0x7a69); did:ethr names non-mainnet chains by hex chain ID.
+const didOf = (addr) => `did:ethr:0x7a69:${addr.toLowerCase()}`;
 
 describe("PlatformCore", function () {
   describe("deployment wiring", function () {

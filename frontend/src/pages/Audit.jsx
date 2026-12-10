@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useWallet } from '../context/WalletContext'
-import { getContract, AUDIT_ACTION, shortenAddress, formatTs } from '../utils/contracts'
+import { getContract, getAddresses, AUDIT_ACTION, shortenAddress, formatTs } from '../utils/contracts'
 import Layout from '../components/Layout'
 
 const ACTION_ICON = ['🪪', '✏️', '❌', '🛡️', '🚫', '🖼️', '📌', '🔄', '⛔']
@@ -25,7 +25,9 @@ export default function Audit() {
       try {
         const core = getContract('PlatformCore', signer)
         const f = core.filters.AuditEntry()
-        const events = await core.queryFilter(f, 0, 'latest')
+        // Start at the deploy block: public RPCs (Sepolia) reject a 0-to-latest range.
+        const fromBlock = getAddresses()?.deployBlock ?? 0
+        const events = await core.queryFilter(f, fromBlock, 'latest')
         const parsed = events.map(e => ({
           entryId: Number(e.args.entryId),
           action: Number(e.args.action),

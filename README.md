@@ -38,7 +38,7 @@ Every single action — registering an identity, assigning a role, minting an as
 |-------|-----------|---------|
 | Smart Contracts | Solidity 0.8.x | Business logic on the blockchain |
 | Blockchain (local) | Hardhat Network | Local Ethereum node for development |
-| Contract Testing | Hardhat + Chai | 23 unit tests |
+| Contract Testing | Hardhat + Chai | 99 tests, including a real Safe 2-of-3 |
 | Frontend | React 18 + Vite | User interface |
 | Web3 Library | ethers.js v6 | Connects frontend to blockchain |
 | Wallet | MetaMask | Signs transactions with your private key |
@@ -283,17 +283,61 @@ To verify all smart contract logic works correctly:
 npx hardhat test
 ```
 
-Expected output: **23 passing**
+Expected output: **99 passing**
+
+---
+
+## Phase 2: Safe admin, key recovery and Sepolia
+
+These steps put BlockID on Sepolia with the admin role held by a Safe 2-of-3, and record the two demos that close Phase 2. Each script prints Etherscan links for the report.
+
+**1. Fill `.env`** (copy `.env.example`): `SEPOLIA_RPC_URL`, `PRIVATE_KEY` (deployer, funded with Sepolia ETH), `ETHERSCAN_API_KEY`, `SAFE_OWNERS` (three owner addresses) and `SAFE_SIGNER_KEYS` (private keys of two of those owners). For the recovery demo, also `DEMO_PRIVATE_KEYS`: five more funded accounts (user, three guardians, new wallet).
+
+**2. Deploy and verify**
+```cmd
+npx hardhat run scripts/deploy.js --network sepolia
+npx hardhat run scripts/verify.js --network sepolia
+```
+`deploy.js` writes `deployments/sepolia.json` and the frontend's `addresses.json`, including `deployBlock` (the Audit page reads events from that block, since public RPCs reject a range starting at block 0).
+
+**3. Create the Safe and hand it the admin role**
+```cmd
+npx hardhat run scripts/phase2/create-safe.js --network sepolia
+REM put the printed address in .env as SAFE_ADDRESS
+set STEP=begin&& npx hardhat run scripts/phase2/handover-admin.js --network sepolia
+REM wait for the delay (1 hour by default), then:
+set STEP=accept&& npx hardhat run scripts/phase2/handover-admin.js --network sepolia
+```
+The Safe is created with the canonical Safe v1.4.1 factory, so it also appears in the Safe web app (app.safe.global), where the owners can sign instead of using `SAFE_SIGNER_KEYS`.
+
+**4. Demo: admin only via the Safe**
+```cmd
+set TARGET=0x...&& set ROLE=USER&& npx hardhat run scripts/phase2/safe-admin-action.js --network sepolia
+```
+Shows the old deployer key being refused, then the same action passing with two owner signatures.
+
+**5. Demo: lost key recovered by 2 of 3 guardians**
+```cmd
+npx hardhat run scripts/phase2/demo-recovery.js --network sepolia
+```
+
+All of these also run against a local node (`--network localhost`) with no `.env` changes: Hardhat accounts #8 to #10 act as Safe owners and #11 to #15 as the recovery demo accounts, and the handover delay is skipped by advancing time.
 
 ---
 
 ## Smart Contracts Explained
 
 ### DIDRegistry.sol
-Stores a mapping of `address → DID document`. When you register, it creates a unique DID string in the format `did:ethr:0x<your_address>` and stores your public key and service endpoint on-chain. Only you (the address owner) can update or revoke your own DID.
+Stores one DID document per identity. When you register, it creates a network-qualified DID: `did:ethr:sepolia:0x<your_address>` on Sepolia, `did:ethr:0x7a69:0x<your_address>` on the local Hardhat chain (chain ID 31337 in hex). Only the DID's current controller can update or revoke it.
+
+The DID name never changes, but the key that controls it can:
+- **Key rotation**: `rotateKey(newAddress, newPublicKey)` hands control to a new wallet.
+- **Guardian recovery**: `setGuardians([a, b, c])` names three guardians. If you lose your key, any 2 of them call `approveRecovery(yourIdentity, newWallet)` and control moves to the new wallet.
+
+The old address is then *retired*: it can never control a DID again, and any role it held stops counting immediately. The new wallet calls `PlatformCore.reclaimRole(oldAddress)` to get the role back (logged as a `Role Moved` audit entry).
 
 ### RBACManager.sol
-Stores a mapping of `address → Role`. The deployer automatically becomes the first Admin. Only an Admin can call `assignRole()` or `revokeRole()`. These functions are gated with a Solidity modifier — if a non-admin tries to call them, the transaction is rejected by the EVM before any state changes.
+Stores a mapping of `address → Role`. There is exactly **one** Admin. The deployer starts as Admin, and the role can only move through a two-step, delayed handover: the Admin calls `beginAdminTransfer(newAdmin)`, waits `adminTransferDelay` (1 hour by default), then the new Admin calls `acceptAdminTransfer()`. The intended new Admin is a **Safe 2-of-3 multisig**, so every admin action needs two of three owners to sign. ADMIN cannot be granted through `assignRole()`, and the Admin cannot be revoked or demoted, so the platform can never be left without an admin. Only the Admin can call `assignRole()` or `revokeRole()`.
 
 ### AssetNFT.sol
 An ERC-721 compliant NFT contract. Each token has on-chain metadata: name, description, type, ownerDID, mintedAt, mintedBy, and a revoked flag. The `tokensOfOwner()` function lets the frontend fetch all NFTs belonging to an address. Only the authorized orchestrator (PlatformCore) or an Admin/Manager can mint tokens.
