@@ -6,9 +6,11 @@ import { ethers } from 'ethers'
  *
  * Browser copy of scripts/lib/metadata.js; keep them in step. The CID is the one IPFS gives
  * a small raw file (CIDv1, raw codec, sha2-256, base32), computed locally, so minting needs
- * no IPFS node or API key. On the local demo the JSON is kept in this browser's storage and
- * in frontend/public/ipfs/<cid>.json (written by seed.js). Phase 3 pins it to IPFS.
+ * no IPFS node or API key. The JSON is published to the backend's content-addressed store
+ * (served at /ipfs/<cid>, like an IPFS gateway); seed.js also writes it to
+ * frontend/public/ipfs/<cid>.json. The same bytes can be pinned to IPFS later and keep the CID.
  */
+import { api } from './api'
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const STORE_PREFIX = 'blockid:ipfs:'
@@ -46,6 +48,11 @@ export function prepareMetadata(fields) {
   const cid = cidFor(bytes)
   try { localStorage.setItem(STORE_PREFIX + cid, json) } catch {}
   return { json, cid, contentHash: ethers.keccak256(bytes) }
+}
+
+/** Uploads metadata JSON to the backend store; returns { cid, contentHash }. */
+export async function publishMetadata(json) {
+  return api('/api/metadata', { method: 'POST', body: { json } })
 }
 
 /**

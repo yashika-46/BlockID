@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { ethers } from 'ethers'
 import { useWallet } from '../context/WalletContext'
 import { getContract, shortenAddress, TOKEN_TYPE, TOKEN_TYPE_NAME } from '../utils/contracts'
-import { prepareMetadata, loadMetadata, METADATA_BADGE } from '../utils/metadata'
+import { prepareMetadata, loadMetadata, publishMetadata, METADATA_BADGE } from '../utils/metadata'
 import Layout from '../components/Layout'
 import TxStatus from '../components/TxStatus'
 
@@ -69,9 +69,13 @@ export default function Assets() {
     e.preventDefault()
     setTxStatus({ status: 'pending' })
     try {
-      const { cid, contentHash } = prepareMetadata({
+      const { json, cid, contentHash } = prepareMetadata({
         name: form.name, description: form.description, category: form.category, tokenType: form.kind
       })
+      // Publish the public metadata to the backend's content-addressed store, so the
+      // verifier and other browsers can read it. Needs a signed-in Manager or Admin.
+      const stored = await publishMetadata(json)
+      if (stored.cid !== cid) throw new Error('Backend computed a different CID; not minting')
       const core = getContract('PlatformCore', signer)
       const fn = form.kind === 'CREDENTIAL' ? 'mintCredential' : 'mintAsset'
       const tx = await core[fn](form.to, cid, contentHash)

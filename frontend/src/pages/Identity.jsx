@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { ethers } from 'ethers'
 import { useWallet } from '../context/WalletContext'
 import { useRole } from '../context/RoleContext'
 import { getContract, formatTs, ROLE } from '../utils/contracts'
@@ -15,6 +16,18 @@ export default function Identity() {
   const [txStatus, setTxStatus] = useState({ status: null, error: null, hash: null })
   const [lookup, setLookup] = useState({ address: '', doc: null, loading: false })
 
+  // The wallet's real secp256k1 public key, recovered from a signature (no gas).
+  async function deriveKey(setter) {
+    try {
+      const msg = 'BlockID: share my public key for my DID document'
+      const sig = await signer.signMessage(msg)
+      const key = ethers.SigningKey.recoverPublicKey(ethers.hashMessage(msg), sig)
+      setter(f => ({ ...f, publicKey: key }))
+    } catch (e) {
+      setTxStatus({ status: null, error: e.reason || e.message })
+    }
+  }
+
   async function handleRegister(e) {
     e.preventDefault()
     setTxStatus({ status: 'pending', error: null, hash: null })
@@ -24,6 +37,7 @@ export default function Identity() {
       const tx = await core.registerIdentity(form.publicKey, form.endpoint || '')
       await tx.wait()
       setTxStatus({ status: 'success', error: null, hash: tx.hash })
+      refresh()
     } catch (e) {
       setTxStatus({ status: null, error: e.reason || e.message })
     }
@@ -74,14 +88,19 @@ export default function Identity() {
       <h1 className="text-2xl font-bold text-white mb-6">Identity Management</h1>
 
       <div className="grid md:grid-cols-2 gap-6">
-        <div className="card">
+        {!hasDID && <div className="card">
           <h2 className="text-base font-semibold text-white mb-4">Register Your DID</h2>
           <p className="text-gray-400 text-sm mb-4">Register a Decentralized Identifier for your connected wallet address.</p>
           <form onSubmit={handleRegister} className="space-y-3">
             <div>
               <label className="text-xs text-gray-400 mb-1 block">Public Key (hex)</label>
-              <input className="input" placeholder="0xabc123..." value={form.publicKey} required
-                onChange={e => setForm(f => ({ ...f, publicKey: e.target.value }))} />
+              <div className="flex gap-2">
+                <input className="input" placeholder="0x04…" value={form.publicKey} required
+                  onChange={e => setForm(f => ({ ...f, publicKey: e.target.value }))} />
+                <button type="button" className="btn-secondary text-xs whitespace-nowrap" onClick={() => deriveKey(setForm)}>
+                  From wallet
+                </button>
+              </div>
             </div>
             <div>
               <label className="text-xs text-gray-400 mb-1 block">Service Endpoint (optional)</label>
@@ -91,7 +110,7 @@ export default function Identity() {
             <button type="submit" className="btn-primary w-full">Register DID</button>
           </form>
           <TxStatus {...txStatus} txHash={txStatus.hash} />
-        </div>
+        </div>}
 
         {hasDID && (
           <div className="card">
