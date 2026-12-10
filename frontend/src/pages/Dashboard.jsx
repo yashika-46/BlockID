@@ -33,6 +33,9 @@ export default function Dashboard() {
   ]
 
   const quickLinks = [
+    ...(!hasDID ? [
+      { to: '/identity', icon: '🪪', label: 'Register your DID', color: 'bg-green-700 hover:bg-green-600' },
+    ] : []),
     { to: '/profile', icon: '👤', label: 'View Profile', color: 'bg-brand-700 hover:bg-brand-600' },
     ...(role === ROLE.ADMIN ? [
       { to: '/identity', icon: '🪪', label: 'Manage Identities', color: 'bg-purple-800 hover:bg-purple-700' },
@@ -51,6 +54,10 @@ export default function Dashboard() {
     ...(role === ROLE.USER ? [
       { to: '/my-assets', icon: '🖼️', label: 'My Assets', color: 'bg-green-800 hover:bg-green-700' },
     ] : []),
+    ...([ROLE.ADMIN, ROLE.MANAGER, ROLE.USER].includes(role) ? [
+      { to: '/vault', icon: '🔒', label: 'Data Vault', color: 'bg-gray-700 hover:bg-gray-600' },
+    ] : []),
+    { to: '/verify', icon: '✅', label: 'Verify a Token', color: 'bg-gray-700 hover:bg-gray-600' },
   ]
 
   return (
@@ -59,6 +66,15 @@ export default function Dashboard() {
         <h1 className="text-2xl font-bold text-white mb-1">Dashboard</h1>
         <p className="text-gray-400 text-sm font-mono">{account}</p>
       </div>
+
+      {!hasDID && role !== ROLE.ADMIN && (
+        <div className="card mb-8 border-green-800">
+          <h2 className="text-base font-semibold text-white mb-1">Welcome. Start by registering your DID.</h2>
+          <p className="text-gray-400 text-sm">
+            Your wallet has no identity yet. Register your DID on the Identity page, then ask a Manager to give you the USER role.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         {cards.map(c => (

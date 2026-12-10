@@ -2,6 +2,7 @@ import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { WalletProvider } from './context/WalletContext'
 import { RoleProvider } from './context/RoleContext'
+import { AuthProvider } from './context/AuthContext'
 import { ROLE } from './utils/contracts'
 import RoleGate from './components/RoleGate'
 
@@ -13,34 +14,48 @@ import MyAssets from './pages/MyAssets'
 import AccessControl from './pages/AccessControl'
 import Audit from './pages/Audit'
 import Profile from './pages/Profile'
+import Vault from './pages/Vault'
+import Verify from './pages/Verify'
 
+const ANY_ROLE = [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]
+
+// Routes follow the permission matrix in the architecture. A connected wallet with no
+// role yet (NONE) can still open Dashboard, Profile and Identity, so a new user can
+// register their own DID (F13). /verify needs no wallet at all.
 export default function App() {
   return (
     <WalletProvider>
       <RoleProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/identity" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]}><Identity /></RoleGate>
-            } />
-            <Route path="/assets" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><Assets /></RoleGate>
-            } />
-            <Route path="/my-assets" element={
-              <RoleGate allowedRoles={[ROLE.USER, ROLE.AUDITOR, ROLE.MANAGER]}><MyAssets /></RoleGate>
-            } />
-            <Route path="/access-control" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><AccessControl /></RoleGate>
-            } />
-            <Route path="/audit" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.AUDITOR]}><Audit /></RoleGate>
-            } />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/verify" element={<Verify />} />
+              <Route path="/verify/:tokenId" element={<Verify />} />
+              <Route path="/dashboard" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Dashboard /></RoleGate>} />
+              <Route path="/profile" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Profile /></RoleGate>} />
+              <Route path="/identity" element={
+                <RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Identity /></RoleGate>
+              } />
+              <Route path="/assets" element={
+                <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><Assets /></RoleGate>
+              } />
+              <Route path="/my-assets" element={
+                <RoleGate allowedRoles={ANY_ROLE}><MyAssets /></RoleGate>
+              } />
+              <Route path="/access-control" element={
+                <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><AccessControl /></RoleGate>
+              } />
+              <Route path="/audit" element={
+                <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.AUDITOR]}><Audit /></RoleGate>
+              } />
+              <Route path="/vault" element={
+                <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER, ROLE.USER]}><Vault /></RoleGate>
+              } />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
       </RoleProvider>
     </WalletProvider>
   )

@@ -9,3 +9,5 @@ typechain-types/
 deployments/localhost.json
 deployments/hardhat.json
 frontend/public/ipfs/
+backend/data/
+backend/.env

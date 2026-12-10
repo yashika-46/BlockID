@@ -1,5 +1,5 @@
 import React from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, Link } from 'react-router-dom'
 import { useWallet } from '../context/WalletContext'
 
 export default function Landing() {
@@ -37,6 +37,9 @@ export default function Landing() {
           {loading ? 'Connecting…' : '🦊 Connect MetaMask'}
         </button>
         {error && <p className="mt-4 text-red-400 text-sm">{error}</p>}
+        <p className="mt-6 text-sm text-gray-500">
+          Checking someone's credential? <Link to="/verify" className="text-brand-400 hover:underline">Verify a token</Link> with no wallet.
+        </p>
       </div>
     </div>
   )
