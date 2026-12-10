@@ -93,9 +93,9 @@ Download and install from: https://nodejs.org/en/download
   ```
   node --version
   ```
-  You should see something like `v20.x.x`
+  You should see `v20.x.x` or `v22.x.x` (use an LTS version; odd-numbered versions such as v23 make Hardhat print warnings)
 
-**2. Git** (optional, only needed if cloning from GitHub)
+**2. Git** (needed to clone the project and pull updates from GitHub)
 Download from: https://git-scm.com/download/win
 - Run installer, keep all defaults
 
@@ -109,15 +109,27 @@ Download from: https://git-scm.com/download/win
 
 ---
 
-### Step 1 — Extract and Open the Project
+### Step 1 — Get the Project
 
-1. Extract the ZIP file you received — you will get a folder (e.g. `blockid` or `Yashika's project`)
-2. Open **Command Prompt** (search "cmd" in Start menu)
-3. Navigate into the project folder:
-   ```cmd
-   cd C:\Users\YourName\Downloads\blockid
-   ```
-   *(Replace the path with wherever you extracted it)*
+Open **Command Prompt** (search "cmd" in the Start menu).
+
+**First time:** clone it from GitHub.
+```cmd
+cd C:\Users\YourName\Documents
+git clone https://github.com/yashika-46/BlockID.git blockid
+cd blockid
+```
+
+**Already cloned:** pull the latest merged changes. `deploy.js` rewrites the tracked files in `frontend/src/abis/`, so throw away those local copies first or `git pull` refuses:
+```cmd
+cd C:\Users\YourName\Documents\blockid
+git checkout main
+git restore frontend/src/abis
+git pull
+```
+After every pull, repeat Step 2 (dependencies may have changed) and Step 5 (the contracts may have changed).
+
+*(If you received a ZIP instead, extract it and `cd` into the extracted folder.)*
 
 ---
 
@@ -138,14 +150,16 @@ cd ..
 
 ---
 
-### Step 3 — Open Three Command Prompt Windows
+### Step 3 — Open Four Command Prompt Windows
 
-You need **three separate Command Prompt windows** open at the same time, all pointed to the project folder. Open them now.
+You need **four separate Command Prompt windows**, all pointed to the project folder: 1 blockchain, 2 deploy and commands, 3 backend, 4 frontend. Windows 1, 3 and 4 must stay open while you use the app.
 
 In each one, navigate to your project folder:
 ```cmd
-cd C:\Users\YourName\Downloads\blockid
+cd C:\Users\YourName\Documents\blockid
 ```
+
+**Shortcut:** after Step 2, right-click `start-local.ps1` → **Run with PowerShell**. It opens the blockchain, backend and frontend in their own windows and deploys and seeds when needed, which covers Steps 4 to 6. Then continue at Step 7.
 
 ---
 
@@ -216,7 +230,7 @@ You will see `BlockID backend on http://127.0.0.1:4000`. It needs nothing instal
 
 ---
 
-### Step 6 — Start the Frontend (Window 2)
+### Step 6 — Start the Frontend (Window 4)
 
 ```cmd
 cd frontend
@@ -249,7 +263,10 @@ You will see:
 2. Click **Import account**
 3. Paste the **Private Key of Account #0** from the terminal (this is the Admin)
 4. Click Import
-5. Repeat for Account #1 (Manager), Account #2 (Auditor), Account #3 (User1)
+5. Repeat for Account #1 (Manager), Account #2 (Auditor), Account #3 (User1) and Account #4 (User2)
+6. Optional: also import Account #5 (no role, no DID) to show a brand-new user registering their own DID and being onboarded
+
+These keys are the same on every computer and are public. Never send real ETH to them, and never use them on Sepolia or mainnet.
 
 You can rename them in MetaMask: click the three dots → Account details → edit the name.
 
@@ -262,7 +279,9 @@ You can rename them in MetaMask: click the three dots → Account details → ed
 3. Click **Connect MetaMask**
 4. MetaMask will pop up asking for permission — click Connect
 
-You are now logged in as whichever account is active in MetaMask.
+You are now connected as whichever account is active in MetaMask. Then click **Sign in** in the top bar and sign the message (free, no gas). Sign-in is needed for Credentials, Vault and the Audit filters, and lasts 15 minutes.
+
+Reloading the page disconnects the app: click **Connect MetaMask** and **Sign in** again. Switching account in MetaMask is picked up without a reload, but sign in again as the new account.
 
 ---
 
@@ -289,6 +308,8 @@ Switch between accounts in MetaMask to demonstrate each role:
 6. **Switch to Account #1 (Manager)** → Go to Assets → approve the transfer request; the laptop moves
 7. **Switch back to Admin** → Go to Audit Trail → every action is listed with timestamps, transaction hashes, block numbers
 8. **Try to mint as Account #3** → Go to Assets page — it redirects you away because the smart contract won't allow it
+
+Key rotation, guardian recovery and the Safe admin have no page in the app; they are shown with the scripts in the Phase 2 section, which also run against the local node.
 
 ---
 
@@ -367,14 +388,18 @@ The Safe is created with the canonical Safe v1.4.1 factory, so it also appears i
 ```cmd
 set TARGET=0x...&& set ROLE=USER&& npx hardhat run scripts/phase2/safe-admin-action.js --network sepolia
 ```
-Shows the old deployer key being refused, then the same action passing with two owner signatures.
+Shows the old deployer key being refused, then the same action passing with two owner signatures. `TARGET` must already have a DID.
+
+The `set NAME=value&& command` lines are for Command Prompt. In PowerShell write `$env:STEP="begin"; npx hardhat run ...` instead.
 
 **5. Demo: lost key recovered by 2 of 3 guardians**
 ```cmd
 npx hardhat run scripts/phase2/demo-recovery.js --network sepolia
 ```
 
-All of these also run against a local node (`--network localhost`) with no `.env` changes: Hardhat accounts #8 to #10 act as Safe owners and #11 to #15 as the recovery demo accounts, and the handover delay is skipped by advancing time.
+All of these also run against a local node (`--network localhost`) with no `.env` changes: Hardhat accounts #8 to #10 act as Safe owners and #11 to #15 as the recovery demo accounts, and the handover delay is skipped by advancing time. Locally, put the printed Safe address in the environment instead of `.env` (`set SAFE_ADDRESS=0x...`).
+
+After the local handover Account #0 is no longer the Admin, so the Admin pages stop working for it. To get back to the normal demo, stop the node, start it again and repeat Step 5.
 
 ---
 
@@ -441,6 +466,15 @@ See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of 
 
 **Transaction keeps pending in MetaMask**
 → In MetaMask → Settings → Advanced → Reset Account. This clears the nonce cache.
+
+**"Sign in" fails, or Credentials, Vault or Audit filters say the backend is unreachable**
+→ Start the backend in its own window: `npm run backend`. The frontend reaches it through the Vite proxy, so open the app at `http://localhost:3000`, not at another address.
+
+**`git pull` says "Your local changes to the following files would be overwritten"**
+→ They are the ABI files `deploy.js` rewrites. Run `git restore frontend/src/abis`, pull again, then redeploy (Step 5).
+
+**After restarting `npx hardhat node`: roles show NONE, tokens are missing, or MetaMask shows a nonce error**
+→ The local chain starts empty every time. Redeploy and reseed (Step 5), then in MetaMask → Settings → Advanced → **Clear activity tab data** (older versions: Reset Account) for each imported account. The backend notices the new chain and rebuilds its index on its own.
 
 **Port 3000 already in use**
 → Run `npx kill-port 3000` or change the port in `frontend/vite.config.js`

@@ -1,6 +1,6 @@
 # BlockID - one-click local launcher
 # Right-click this file -> "Run with PowerShell".
-# Keeps Hardhat and Vite in their own windows so they survive editor/agent restarts.
+# Keeps Hardhat, the backend and Vite in their own windows so they survive editor/agent restarts.
 
 $root = $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
@@ -60,6 +60,14 @@ if ($needsDeploy) {
     Write-Host 'Contracts already deployed - skipping deploy/seed.'
 }
 
+if (-not (Test-Port 4000)) {
+    Write-Host 'Starting backend in a new window...'
+    Start-Process powershell.exe -ArgumentList '-NoExit', '-Command', 'npm run backend' -WorkingDirectory $root
+    if (-not (Wait-Port 4000)) { Write-Warning 'Backend did not start: sign-in, vault and credentials will not work' }
+} else {
+    Write-Host 'Backend is already running.'
+}
+
 if (-not (Test-Port 3000)) {
     Write-Host 'Starting frontend in a new window...'
     Start-Process powershell.exe -ArgumentList '-NoExit', '-Command', 'npm run dev' -WorkingDirectory $frontend
@@ -71,6 +79,7 @@ if (-not (Test-Port 3000)) {
 Write-Host ''
 Write-Host 'BlockID is ready:'
 Write-Host '  RPC      : http://127.0.0.1:8545  (chain ID 31337)'
+Write-Host '  Backend  : http://127.0.0.1:4000'
 Write-Host '  Frontend : http://localhost:3000'
 Write-Host ''
 Write-Host 'In Edge: MetaMask -> Hardhat Local -> Account #0 (Admin) -> Connect.'
