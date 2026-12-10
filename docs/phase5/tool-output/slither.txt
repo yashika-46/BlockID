@@ -1,0 +1,354 @@
+'npx hardhat clean' running (wd: /home/user/BlockID)
+'npx hardhat clean --global' running (wd: /home/user/BlockID)
+'npx hardhat compile --force' running (wd: /home/user/BlockID)
+
+Detector: incorrect-equality
+DIDRegistry.registerDID(address,string,string) (contracts/DIDRegistry.sol#123-153) uses a dangerous strict equality:
+	- require(bool,string)(_documents[subject].createdAt == 0,DIDRegistry: DID collision) (contracts/DIDRegistry.sol#135)
+RBACManager.hasActiveRole(address,RBACManager.Role) (contracts/RBACManager.sol#258-260) uses a dangerous strict equality:
+	- role != Role.NONE && _effective(subject) && _roles[subject].role == role (contracts/RBACManager.sol#259)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+
+Detector: reentrancy-no-eth
+Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):
+	External calls:
+	- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)
+	- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#190)
+	State variables written after the call(s):
+	- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#191)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+	PlatformCore._auditCounter (contracts/PlatformCore.sol#80) can be used in cross function reentrancies:
+	- PlatformCore._auditWithDid(PlatformCore.AuditAction,address,address,uint256,string,string) (contracts/PlatformCore.sol#408-417)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+
+Detector: unused-return
+PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303) ignores return value by assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)
+RBACManager._setRole(address,RBACManager.Role,address) (contracts/RBACManager.sol#309-319) ignores return value by _members[r].remove(subject) (contracts/RBACManager.sol#317)
+RBACManager._setRole(address,RBACManager.Role,address) (contracts/RBACManager.sol#309-319) ignores return value by _members[uint8(role)].add(subject) (contracts/RBACManager.sol#318)
+RBACManager._clearRole(address) (contracts/RBACManager.sol#321-324) ignores return value by _members[uint8(_roles[subject].role)].remove(subject) (contracts/RBACManager.sol#323)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unused-return
+
+Detector: reentrancy-benign
+Reentrancy in PlatformCore.acceptAdminTransfer() (contracts/PlatformCore.sol#244-252):
+	External calls:
+	- previous = rbacManager.acceptAdminTransfer(msg.sender) (contracts/PlatformCore.sol#245)
+	State variables written after the call(s):
+	- _audit(AuditAction.ADMIN_TRANSFERRED,msg.sender,NO_TOKEN,string.concat(Admin seat taken over from ,_toHex(previous))) (contracts/PlatformCore.sol#246-251)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.anchorCredential(bytes32,address) (contracts/PlatformCore.sol#324-334):
+	External calls:
+	- credentialRegistry.anchor(credentialHash,didRegistry.identityOf(msg.sender),msg.sender,didRegistry.identityOf(subject)) (contracts/PlatformCore.sol#327-332)
+	State variables written after the call(s):
+	- _audit(AuditAction.VC_ANCHORED,subject,NO_TOKEN,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#333)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.approveRecovery(address,address) (contracts/PlatformCore.sol#158-169):
+	External calls:
+	- recovered = didRegistry.approveRecovery(msg.sender,identity,newController) (contracts/PlatformCore.sol#159)
+	State variables written after the call(s):
+	- _auditWithDid(AuditAction.DID_RECOVERED,msg.sender,newController,NO_TOKEN,did,Recovered by guardians; old key retired) (contracts/PlatformCore.sol#161-168)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+	- _auditWithDid(AuditAction.RECOVERY_APPROVED,msg.sender,newController,NO_TOKEN,did,Guardian approved recovery) (contracts/PlatformCore.sol#161-168)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303):
+	External calls:
+	- assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)
+	State variables written after the call(s):
+	- _audit(AuditAction.TRANSFER_APPROVED,to,tokenId,Transfer approved and completed) (contracts/PlatformCore.sol#302)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.assignRole(address,RBACManager.Role) (contracts/PlatformCore.sol#194-197):
+	External calls:
+	- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#195)
+	State variables written after the call(s):
+	- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#196)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.beginAdminTransfer(address) (contracts/PlatformCore.sol#233-236):
+	External calls:
+	- rbacManager.beginAdminTransfer(msg.sender,newAdmin) (contracts/PlatformCore.sol#234)
+	State variables written after the call(s):
+	- _audit(AuditAction.ADMIN_TRANSFER_STARTED,newAdmin,NO_TOKEN,Admin handover started) (contracts/PlatformCore.sol#235)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.cancelAdminTransfer() (contracts/PlatformCore.sol#238-242):
+	External calls:
+	- rbacManager.cancelAdminTransfer(msg.sender) (contracts/PlatformCore.sol#240)
+	State variables written after the call(s):
+	- _audit(AuditAction.ADMIN_TRANSFER_CANCELED,canceled,NO_TOKEN,Admin handover canceled) (contracts/PlatformCore.sol#241)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.cancelTransfer(uint256) (contracts/PlatformCore.sol#289-292):
+	External calls:
+	- to = assetNFT.cancelTransfer(msg.sender,tokenId) (contracts/PlatformCore.sol#290)
+	State variables written after the call(s):
+	- _audit(AuditAction.TRANSFER_CANCELED,to,tokenId,Transfer request canceled) (contracts/PlatformCore.sol#291)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.mintAsset(address,string,bytes32) (contracts/PlatformCore.sol#271-279):
+	External calls:
+	- tokenId = _mint(to,AssetNFT.TokenType.ASSET,cid,contentHash) (contracts/PlatformCore.sol#277)
+		- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)
+	State variables written after the call(s):
+	- _audit(AuditAction.ASSET_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#278)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.mintCredential(address,string,bytes32) (contracts/PlatformCore.sol#260-268):
+	External calls:
+	- tokenId = _mint(to,AssetNFT.TokenType.CREDENTIAL,cid,contentHash) (contracts/PlatformCore.sol#266)
+		- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)
+	State variables written after the call(s):
+	- _audit(AuditAction.CREDENTIAL_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#267)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):
+	External calls:
+	- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)
+	State variables written after the call(s):
+	- _audit(AuditAction.DID_REGISTERED,subject,NO_TOKEN,Identity registered by onboarding) (contracts/PlatformCore.sol#188)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.reclaimRole(address) (contracts/PlatformCore.sol#215-227):
+	External calls:
+	- rbacManager.moveRole(oldController,newController) (contracts/PlatformCore.sol#220)
+	State variables written after the call(s):
+	- _audit(AuditAction.ROLE_MOVED,newController,NO_TOKEN,string.concat(rbacManager.roleName(role), moved from retired key)) (contracts/PlatformCore.sol#221-226)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.registerIdentity(string,string) (contracts/PlatformCore.sol#114-120):
+	External calls:
+	- didRegistry.registerDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#118)
+	State variables written after the call(s):
+	- _audit(AuditAction.DID_REGISTERED,msg.sender,NO_TOKEN,Identity registered) (contracts/PlatformCore.sol#119)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.requestTransfer(uint256,address) (contracts/PlatformCore.sol#282-287):
+	External calls:
+	- assetNFT.requestTransfer(msg.sender,tokenId,to) (contracts/PlatformCore.sol#285)
+	State variables written after the call(s):
+	- _audit(AuditAction.TRANSFER_REQUESTED,to,tokenId,Transfer requested by owner) (contracts/PlatformCore.sol#286)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.revokeCredential(bytes32) (contracts/PlatformCore.sol#338-350):
+	External calls:
+	- credentialRegistry.revoke(credentialHash,msg.sender) (contracts/PlatformCore.sol#340)
+	State variables written after the call(s):
+	- _auditWithDid(AuditAction.VC_REVOKED,msg.sender,holder,NO_TOKEN,didRegistry.getDIDDocument(holder).did,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#342-349)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.revokeIdentity() (contracts/PlatformCore.sol#131-136):
+	External calls:
+	- didRegistry.revokeDID(msg.sender) (contracts/PlatformCore.sol#134)
+	State variables written after the call(s):
+	- _auditWithDid(AuditAction.DID_REVOKED,msg.sender,msg.sender,NO_TOKEN,did,Identity revoked) (contracts/PlatformCore.sol#135)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.revokeRole(address) (contracts/PlatformCore.sol#199-208):
+	External calls:
+	- rbacManager.revokeRole(msg.sender,subject) (contracts/PlatformCore.sol#201)
+	State variables written after the call(s):
+	- _audit(AuditAction.ROLE_REVOKED,subject,NO_TOKEN,string.concat(rbacManager.roleName(role), revoked)) (contracts/PlatformCore.sol#202-207)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.revokeToken(uint256) (contracts/PlatformCore.sol#306-310):
+	External calls:
+	- assetNFT.revoke(tokenId,msg.sender) (contracts/PlatformCore.sol#308)
+	State variables written after the call(s):
+	- _audit(AuditAction.TOKEN_REVOKED,owner,tokenId,Token revoked) (contracts/PlatformCore.sol#309)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.rotateKey(address,string) (contracts/PlatformCore.sol#138-149):
+	External calls:
+	- didRegistry.rotateKey(msg.sender,newController,newPublicKey) (contracts/PlatformCore.sol#140)
+	State variables written after the call(s):
+	- _auditWithDid(AuditAction.KEY_ROTATED,msg.sender,newController,NO_TOKEN,did,Key rotated; old key retired) (contracts/PlatformCore.sol#141-148)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.setGuardians(address[]) (contracts/PlatformCore.sol#151-154):
+	External calls:
+	- didRegistry.setGuardians(msg.sender,guardians) (contracts/PlatformCore.sol#152)
+	State variables written after the call(s):
+	- _audit(AuditAction.GUARDIANS_SET,msg.sender,NO_TOKEN,Recovery guardians set) (contracts/PlatformCore.sol#153)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reentrancy in PlatformCore.updateIdentity(string,string) (contracts/PlatformCore.sol#122-128):
+	External calls:
+	- didRegistry.updateDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#126)
+	State variables written after the call(s):
+	- _audit(AuditAction.DID_UPDATED,msg.sender,NO_TOKEN,DID document updated) (contracts/PlatformCore.sol#127)
+		- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+
+Detector: reentrancy-events
+Reentrancy in PlatformCore.acceptAdminTransfer() (contracts/PlatformCore.sol#244-252):
+	External calls:
+	- previous = rbacManager.acceptAdminTransfer(msg.sender) (contracts/PlatformCore.sol#245)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ADMIN_TRANSFERRED,msg.sender,NO_TOKEN,string.concat(Admin seat taken over from ,_toHex(previous))) (contracts/PlatformCore.sol#246-251)
+Reentrancy in PlatformCore.anchorCredential(bytes32,address) (contracts/PlatformCore.sol#324-334):
+	External calls:
+	- credentialRegistry.anchor(credentialHash,didRegistry.identityOf(msg.sender),msg.sender,didRegistry.identityOf(subject)) (contracts/PlatformCore.sol#327-332)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.VC_ANCHORED,subject,NO_TOKEN,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#333)
+Reentrancy in PlatformCore.approveRecovery(address,address) (contracts/PlatformCore.sol#158-169):
+	External calls:
+	- recovered = didRegistry.approveRecovery(msg.sender,identity,newController) (contracts/PlatformCore.sol#159)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _auditWithDid(AuditAction.RECOVERY_APPROVED,msg.sender,newController,NO_TOKEN,did,Guardian approved recovery) (contracts/PlatformCore.sol#161-168)
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _auditWithDid(AuditAction.DID_RECOVERED,msg.sender,newController,NO_TOKEN,did,Recovered by guardians; old key retired) (contracts/PlatformCore.sol#161-168)
+Reentrancy in PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303):
+	External calls:
+	- assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.TRANSFER_APPROVED,to,tokenId,Transfer approved and completed) (contracts/PlatformCore.sol#302)
+Reentrancy in PlatformCore.assignRole(address,RBACManager.Role) (contracts/PlatformCore.sol#194-197):
+	External calls:
+	- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#195)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#196)
+Reentrancy in PlatformCore.beginAdminTransfer(address) (contracts/PlatformCore.sol#233-236):
+	External calls:
+	- rbacManager.beginAdminTransfer(msg.sender,newAdmin) (contracts/PlatformCore.sol#234)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ADMIN_TRANSFER_STARTED,newAdmin,NO_TOKEN,Admin handover started) (contracts/PlatformCore.sol#235)
+Reentrancy in PlatformCore.cancelAdminTransfer() (contracts/PlatformCore.sol#238-242):
+	External calls:
+	- rbacManager.cancelAdminTransfer(msg.sender) (contracts/PlatformCore.sol#240)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ADMIN_TRANSFER_CANCELED,canceled,NO_TOKEN,Admin handover canceled) (contracts/PlatformCore.sol#241)
+Reentrancy in PlatformCore.cancelTransfer(uint256) (contracts/PlatformCore.sol#289-292):
+	External calls:
+	- to = assetNFT.cancelTransfer(msg.sender,tokenId) (contracts/PlatformCore.sol#290)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.TRANSFER_CANCELED,to,tokenId,Transfer request canceled) (contracts/PlatformCore.sol#291)
+Reentrancy in PlatformCore.mintAsset(address,string,bytes32) (contracts/PlatformCore.sol#271-279):
+	External calls:
+	- tokenId = _mint(to,AssetNFT.TokenType.ASSET,cid,contentHash) (contracts/PlatformCore.sol#277)
+		- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ASSET_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#278)
+Reentrancy in PlatformCore.mintCredential(address,string,bytes32) (contracts/PlatformCore.sol#260-268):
+	External calls:
+	- tokenId = _mint(to,AssetNFT.TokenType.CREDENTIAL,cid,contentHash) (contracts/PlatformCore.sol#266)
+		- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.CREDENTIAL_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#267)
+Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):
+	External calls:
+	- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.DID_REGISTERED,subject,NO_TOKEN,Identity registered by onboarding) (contracts/PlatformCore.sol#188)
+Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):
+	External calls:
+	- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)
+	- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#190)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#191)
+Reentrancy in PlatformCore.reclaimRole(address) (contracts/PlatformCore.sol#215-227):
+	External calls:
+	- rbacManager.moveRole(oldController,newController) (contracts/PlatformCore.sol#220)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ROLE_MOVED,newController,NO_TOKEN,string.concat(rbacManager.roleName(role), moved from retired key)) (contracts/PlatformCore.sol#221-226)
+Reentrancy in PlatformCore.registerIdentity(string,string) (contracts/PlatformCore.sol#114-120):
+	External calls:
+	- didRegistry.registerDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#118)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.DID_REGISTERED,msg.sender,NO_TOKEN,Identity registered) (contracts/PlatformCore.sol#119)
+Reentrancy in PlatformCore.requestTransfer(uint256,address) (contracts/PlatformCore.sol#282-287):
+	External calls:
+	- assetNFT.requestTransfer(msg.sender,tokenId,to) (contracts/PlatformCore.sol#285)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.TRANSFER_REQUESTED,to,tokenId,Transfer requested by owner) (contracts/PlatformCore.sol#286)
+Reentrancy in PlatformCore.revokeCredential(bytes32) (contracts/PlatformCore.sol#338-350):
+	External calls:
+	- credentialRegistry.revoke(credentialHash,msg.sender) (contracts/PlatformCore.sol#340)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _auditWithDid(AuditAction.VC_REVOKED,msg.sender,holder,NO_TOKEN,didRegistry.getDIDDocument(holder).did,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#342-349)
+Reentrancy in PlatformCore.revokeIdentity() (contracts/PlatformCore.sol#131-136):
+	External calls:
+	- didRegistry.revokeDID(msg.sender) (contracts/PlatformCore.sol#134)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _auditWithDid(AuditAction.DID_REVOKED,msg.sender,msg.sender,NO_TOKEN,did,Identity revoked) (contracts/PlatformCore.sol#135)
+Reentrancy in PlatformCore.revokeRole(address) (contracts/PlatformCore.sol#199-208):
+	External calls:
+	- rbacManager.revokeRole(msg.sender,subject) (contracts/PlatformCore.sol#201)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.ROLE_REVOKED,subject,NO_TOKEN,string.concat(rbacManager.roleName(role), revoked)) (contracts/PlatformCore.sol#202-207)
+Reentrancy in PlatformCore.revokeToken(uint256) (contracts/PlatformCore.sol#306-310):
+	External calls:
+	- assetNFT.revoke(tokenId,msg.sender) (contracts/PlatformCore.sol#308)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.TOKEN_REVOKED,owner,tokenId,Token revoked) (contracts/PlatformCore.sol#309)
+Reentrancy in PlatformCore.rotateKey(address,string) (contracts/PlatformCore.sol#138-149):
+	External calls:
+	- didRegistry.rotateKey(msg.sender,newController,newPublicKey) (contracts/PlatformCore.sol#140)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _auditWithDid(AuditAction.KEY_ROTATED,msg.sender,newController,NO_TOKEN,did,Key rotated; old key retired) (contracts/PlatformCore.sol#141-148)
+Reentrancy in PlatformCore.setGuardians(address[]) (contracts/PlatformCore.sol#151-154):
+	External calls:
+	- didRegistry.setGuardians(msg.sender,guardians) (contracts/PlatformCore.sol#152)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.GUARDIANS_SET,msg.sender,NO_TOKEN,Recovery guardians set) (contracts/PlatformCore.sol#153)
+Reentrancy in PlatformCore.updateIdentity(string,string) (contracts/PlatformCore.sol#122-128):
+	External calls:
+	- didRegistry.updateDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#126)
+	Event emitted after the call(s):
+	- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)
+		- _audit(AuditAction.DID_UPDATED,msg.sender,NO_TOKEN,DID document updated) (contracts/PlatformCore.sol#127)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+
+Detector: timestamp
+AssetNFT.revoke(uint256,address) (contracts/AssetNFT.sol#128-138) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(! info.revoked,AssetNFT: already revoked) (contracts/AssetNFT.sol#131)
+AssetNFT._requireTransferable(uint256) (contracts/AssetNFT.sol#251-255) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(info.tokenType == TokenType.ASSET,AssetNFT: credentials are soulbound) (contracts/AssetNFT.sol#253)
+	- require(bool,string)(! info.revoked,AssetNFT: token is revoked) (contracts/AssetNFT.sol#254)
+CredentialRegistry.anchor(bytes32,address,address,address) (contracts/CredentialRegistry.sol#75-94) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_records[credentialHash].anchoredAt == 0,CredentialRegistry: already anchored) (contracts/CredentialRegistry.sol#82)
+CredentialRegistry.revoke(bytes32,address) (contracts/CredentialRegistry.sol#96-103) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(r.anchoredAt != 0,CredentialRegistry: unknown credential) (contracts/CredentialRegistry.sol#98)
+	- require(bool,string)(r.revokedAt == 0,CredentialRegistry: already revoked) (contracts/CredentialRegistry.sol#99)
+CredentialRegistry.isAnchored(bytes32) (contracts/CredentialRegistry.sol#115-117) uses timestamp for comparisons
+	Dangerous comparisons:
+	- _records[credentialHash].anchoredAt != 0 (contracts/CredentialRegistry.sol#116)
+DIDRegistry.registerDID(address,string,string) (contracts/DIDRegistry.sol#123-153) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_documents[subject].createdAt == 0,DIDRegistry: DID collision) (contracts/DIDRegistry.sol#135)
+DIDRegistry.approveRecovery(address,address,address) (contracts/DIDRegistry.sol#240-264) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(doc.active,DIDRegistry: DID not active) (contracts/DIDRegistry.sol#246)
+DIDRegistry._moveControl(address,address) (contracts/DIDRegistry.sol#343-359) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_documents[newController].createdAt == 0,DIDRegistry: new controller named a DID) (contracts/DIDRegistry.sol#349)
+DIDRegistry._isActiveController(address) (contracts/DIDRegistry.sol#361-364) uses timestamp for comparisons
+	Dangerous comparisons:
+	- identity != address(0) && _documents[identity].active (contracts/DIDRegistry.sol#363)
+RBACManager.revokeRole(address,address) (contracts/RBACManager.sol#146-160) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_roles[subject].active,RBACManager: subject has no active role) (contracts/RBACManager.sol#148)
+RBACManager.moveRole(address,address) (contracts/RBACManager.sol#167-184) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_roles[from].active,RBACManager: source has no active role) (contracts/RBACManager.sol#172)
+	- require(bool,string)(! _roles[to].active,RBACManager: target already has a role) (contracts/RBACManager.sol#173)
+RBACManager.acceptAdminTransfer(address) (contracts/RBACManager.sol#211-241) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp >= pendingAdminAcceptAfter,RBACManager: admin transfer delay not over) (contracts/RBACManager.sol#216)
+RBACManager.hasActiveRole(address,RBACManager.Role) (contracts/RBACManager.sol#258-260) uses timestamp for comparisons
+	Dangerous comparisons:
+	- role != Role.NONE && _effective(subject) && _roles[subject].role == role (contracts/RBACManager.sol#259)
+RBACManager.canManageRole(address,RBACManager.Role) (contracts/RBACManager.sol#272-276) uses timestamp for comparisons
+	Dangerous comparisons:
+	- role == Role.USER && hasActiveRole(actor,Role.MANAGER) (contracts/RBACManager.sol#275)
+RBACManager._isAdmin(address) (contracts/RBACManager.sol#326-328) uses timestamp for comparisons
+	Dangerous comparisons:
+	- subject == admin && _roles[subject].active && ! didRegistry.isRetired(subject) (contracts/RBACManager.sol#327)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+. analyzed (36 contracts with 102 detectors), 65 result(s) found

@@ -1,0 +1,10 @@
+{
+  "contract": "AssetNFT",
+  "tool": "mythril 0.24.8",
+  "settings": {
+    "transaction_count": 2,
+    "execution_timeout_s": 600
+  },
+  "analysis_seconds": 317.3,
+  "issues": []
+}

@@ -1,0 +1,10 @@
+{
+  "contract": "V0AssetNFT (original code e40dd55)",
+  "tool": "mythril 0.24.8",
+  "settings": {
+    "transaction_count": 2,
+    "execution_timeout_s": 600
+  },
+  "analysis_seconds": 604.2,
+  "issues": []
+}

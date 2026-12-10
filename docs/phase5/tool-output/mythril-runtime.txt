@@ -1,0 +1,5 @@
+CredentialRegistry: exit 0, 37 s
+AssetNFT: exit 0, 325 s
+PlatformCore: exit 0, 600 s
+DIDRegistry: exit 0, 610 s
+RBACManager: exit 0, 627 s
