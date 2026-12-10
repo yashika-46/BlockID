@@ -1,0 +1,8 @@
+node_modules/
+artifacts/
+cache/
+.env
+frontend/node_modules/
+frontend/dist/
+coverage/
+typechain-types/
