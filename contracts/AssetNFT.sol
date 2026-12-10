@@ -22,6 +22,8 @@ contract AssetNFT is ERC721URIStorage {
     }
 
     RBACManager public immutable rbacManager;
+    /// @dev The account that deployed this contract; the only one allowed to set the orchestrator.
+    address public immutable deployer;
     address public authorizedOrchestrator;
 
     uint256 private _nextTokenId;
@@ -49,6 +51,13 @@ contract AssetNFT is ERC721URIStorage {
         uint256 timestamp
     );
 
+    event OrchestratorSet(address indexed orchestrator);
+
+    modifier onlyOrchestrator() {
+        require(msg.sender == authorizedOrchestrator, "AssetNFT: caller is not orchestrator");
+        _;
+    }
+
     modifier onlyMinter() {
         if (msg.sender != authorizedOrchestrator) {
             RBACManager.Role role = rbacManager.getRole(msg.sender);
@@ -72,12 +81,17 @@ contract AssetNFT is ERC721URIStorage {
 
     constructor(address rbacManagerAddress) ERC721("DigitalAsset", "DASSET") {
         rbacManager = RBACManager(rbacManagerAddress);
+        deployer = msg.sender;
     }
 
+    /// @dev One-time authorization of PlatformCore. Only the deployer may call this, so the
+    ///      orchestrator (an unrestricted minter and revoker) cannot be claimed by front-running.
     function setOrchestrator(address orchestrator) external {
+        require(msg.sender == deployer, "AssetNFT: caller is not deployer");
         require(authorizedOrchestrator == address(0), "AssetNFT: orchestrator already set");
         require(orchestrator != address(0), "AssetNFT: zero address");
         authorizedOrchestrator = orchestrator;
+        emit OrchestratorSet(orchestrator);
     }
 
     function mintAsset(
@@ -122,19 +136,41 @@ contract AssetNFT is ERC721URIStorage {
         );
     }
 
+    /// @dev Direct transfer by the token owner or an ADMIN.
     function transferAsset(
         uint256 tokenId,
         address to,
         string calldata newOwnerDID
     ) external {
+        _transferAsset(msg.sender, tokenId, to, newOwnerDID);
+    }
+
+    /// @dev Transfer requested through PlatformCore. The orchestrator passes the original caller
+    ///      as `operator`, and the owner-or-ADMIN check runs against that address, never against
+    ///      the orchestrator itself, so PlatformCore needs no ADMIN role.
+    function transferAssetFor(
+        address operator,
+        uint256 tokenId,
+        address to,
+        string calldata newOwnerDID
+    ) external onlyOrchestrator {
+        _transferAsset(operator, tokenId, to, newOwnerDID);
+    }
+
+    function _transferAsset(
+        address operator,
+        uint256 tokenId,
+        address to,
+        string calldata newOwnerDID
+    ) internal {
+        address from = ownerOf(tokenId);
         require(
-            ownerOf(tokenId) == msg.sender || rbacManager.isAdmin(msg.sender),
+            from == operator || rbacManager.isAdmin(operator),
             "AssetNFT: not token owner or admin"
         );
         require(!_assetData[tokenId].revoked, "AssetNFT: token is revoked");
         require(to != address(0), "AssetNFT: transfer to zero address");
 
-        address from = ownerOf(tokenId);
         _assetData[tokenId].ownerDID = newOwnerDID;
         _transfer(from, to, tokenId);
 

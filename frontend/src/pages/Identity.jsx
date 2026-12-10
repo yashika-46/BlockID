@@ -14,8 +14,9 @@ export default function Identity() {
     e.preventDefault()
     setTxStatus({ status: 'pending', error: null, hash: null })
     try {
-      const registry = getContract('DIDRegistry', signer)
-      const tx = await registry.registerDID(form.publicKey || '0xpubkey', form.endpoint || '')
+      // Self-registration goes through PlatformCore so it lands in the audit trail.
+      const core = getContract('PlatformCore', signer)
+      const tx = await core.registerIdentity(form.publicKey || '0xpubkey', form.endpoint || '')
       await tx.wait()
       setTxStatus({ status: 'success', error: null, hash: tx.hash })
     } catch (e) {

@@ -71,7 +71,9 @@ contract PlatformCore {
         string calldata publicKey,
         string calldata serviceEndpoint
     ) external {
-        didRegistry.registerDID(publicKey, serviceEndpoint);
+        // Register for the caller, not for PlatformCore: registerDID would see
+        // msg.sender == PlatformCore, so use the registrar path with the real caller.
+        didRegistry.registerDIDFor(msg.sender, publicKey, serviceEndpoint);
         string memory did = didRegistry.getDIDDocument(msg.sender).did;
         _audit(
             AuditAction.DID_REGISTERED,
@@ -192,7 +194,8 @@ contract PlatformCore {
         require(didRegistry.hasDID(to), "PlatformCore: recipient must have a DID");
         string memory newOwnerDID = didRegistry.getDIDDocument(to).did;
 
-        assetNFT.transferAsset(tokenId, to, newOwnerDID);
+        // Ownership (or ADMIN) is checked inside AssetNFT against the original caller.
+        assetNFT.transferAssetFor(msg.sender, tokenId, to, newOwnerDID);
 
         _audit(
             AuditAction.ASSET_TRANSFERRED,
