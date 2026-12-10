@@ -147,7 +147,7 @@ describe("CredentialRegistry (Phase 4)", function () {
       );
     });
 
-    it("pause stops anchoring and revocation", async function () {
+    it("pause stops anchoring and Manager revocation; the admin can still revoke (P5-1)", async function () {
       const { platformCore, admin, manager, user } = await loadFixture(seededPlatform);
       await platformCore.connect(manager).anchorCredential(H1, user.address);
       await platformCore.connect(admin).pause();
@@ -155,10 +155,10 @@ describe("CredentialRegistry (Phase 4)", function () {
         platformCore,
         "EnforcedPause"
       );
-      await expect(platformCore.connect(manager).revokeCredential(H1)).to.be.revertedWithCustomError(
-        platformCore,
-        "EnforcedPause"
+      await expect(platformCore.connect(manager).revokeCredential(H1)).to.be.revertedWith(
+        "PlatformCore: only the admin may revoke while paused"
       );
+      await platformCore.connect(admin).revokeCredential(H1);
     });
 
     it("a holder's key rotation keeps the credential bound to the same DID", async function () {

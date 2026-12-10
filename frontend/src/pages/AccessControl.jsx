@@ -108,7 +108,7 @@ export default function AccessControl() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="font-semibold text-white">Platform {paused ? 'paused' : 'running'}</h2>
-              <p className="text-gray-400 text-sm">Pausing stops onboarding, role changes, minting, transfers and revocation. Key recovery and the admin handover keep working.</p>
+              <p className="text-gray-400 text-sm">Pausing stops onboarding, role grants, minting and transfers. While paused, only the Admin can revoke roles, tokens and credentials, so a compromised key can be cleaned up before unpausing. Key recovery and the admin handover keep working.</p>
             </div>
             <button onClick={togglePause} className={paused ? 'btn-primary shrink-0' : 'btn-danger shrink-0'} disabled={paused === null}>
               {paused ? 'Unpause' : 'Pause'}

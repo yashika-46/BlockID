@@ -425,7 +425,7 @@ describe("PlatformCore", function () {
         .withArgs(anyValue, AuditAction.PLATFORM_UNPAUSED, admin.address, admin.address, NO_TOKEN, anyValue, anyValue, anyValue);
     });
 
-    it("while paused, registration, roles, minting, transfers and revocation all stop", async function () {
+    it("while paused, registration, role grants, minting, transfers and Manager revocations all stop", async function () {
       const { platformCore, admin, manager, user, other, outsider, assetId } = await loadFixture(withTokens);
       await platformCore.connect(user).requestTransfer(assetId, other.address);
       await platformCore.connect(admin).pause();
@@ -435,17 +435,39 @@ describe("PlatformCore", function () {
         () => platformCore.connect(user).updateIdentity("0xk", ""),
         () => platformCore.connect(user).revokeIdentity(),
         () => platformCore.connect(admin).assignRole(user.address, Role.AUDITOR),
-        () => platformCore.connect(admin).revokeRole(user.address),
         () => platformCore.connect(admin).onboardUser(outsider.address, Role.USER, "0xk", ""),
         () => platformCore.connect(manager).mintCredential(user.address, m.cid, m.contentHash),
         () => platformCore.connect(manager).mintAsset(user.address, m.cid, m.contentHash),
         () => platformCore.connect(manager).approveTransfer(assetId),
         () => platformCore.connect(user).cancelTransfer(assetId),
-        () => platformCore.connect(manager).revokeToken(assetId)
       ];
       for (const call of calls) {
         await expect(call()).to.be.revertedWithCustomError(platformCore, "EnforcedPause");
       }
+      await expect(platformCore.connect(manager).revokeToken(assetId)).to.be.revertedWith(
+        "PlatformCore: only the admin may revoke while paused"
+      );
+      await expect(platformCore.connect(manager).revokeRole(user.address)).to.be.revertedWith(
+        "PlatformCore: only the admin may revoke while paused"
+      );
+    });
+
+    it("P5-1: the admin can still revoke roles and tokens while paused (contain, then unpause)", async function () {
+      const { platformCore, rbacManager, assetNFT, admin, manager, user, assetId } = await loadFixture(withTokens);
+      await platformCore.connect(admin).pause();
+      await expect(platformCore.connect(admin).revokeRole(manager.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ROLE_REVOKED, admin.address, manager.address, NO_TOKEN, anyValue, anyValue, anyValue);
+      await expect(platformCore.connect(admin).revokeToken(assetId))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.TOKEN_REVOKED, admin.address, user.address, assetId, anyValue, anyValue, anyValue);
+      expect(await rbacManager.hasActiveRole(manager.address, Role.MANAGER)).to.be.false;
+      expect(await assetNFT.isRevoked(assetId)).to.be.true;
+      await platformCore.connect(admin).unpause();
+      const m = meta("after");
+      await expect(platformCore.connect(manager).mintAsset(user.address, m.cid, m.contentHash)).to.be.revertedWith(
+        "PlatformCore: caller is not ADMIN or MANAGER"
+      );
     });
 
     it("key rotation and the admin handover still work while paused", async function () {
