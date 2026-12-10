@@ -44,7 +44,8 @@ export const AUDIT_ACTION = [
   'Admin Handover Started', 'Admin Handover Canceled', 'Admin Transferred',
   'Credential Minted', 'Asset Minted',
   'Transfer Requested', 'Transfer Canceled', 'Transfer Approved', 'Token Revoked',
-  'Platform Paused', 'Platform Unpaused'
+  'Platform Paused', 'Platform Unpaused',
+  'Credential Issued (VC)', 'Credential Revoked (VC)'
 ]
 
 // AssetNFT.TokenType

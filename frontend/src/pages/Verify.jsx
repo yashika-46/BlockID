@@ -4,6 +4,7 @@ import { api } from '../utils/api'
 import { useWallet } from '../context/WalletContext'
 import Navbar from '../components/Navbar'
 import { shortenAddress, formatTs } from '../utils/contracts'
+import CredentialVerifier from '../components/CredentialVerifier'
 
 const METADATA_LABEL = {
   verified: ['Metadata matches the on-chain hash', 'text-green-400'],
@@ -11,8 +12,11 @@ const METADATA_LABEL = {
   unavailable: ['Metadata not available', 'text-gray-400'],
 }
 
-/** Public verifier: anyone can check a token, with no wallet and no login. */
-export default function Verify() {
+/**
+ * Public verifier: anyone can check a token or a W3C Verifiable Credential, with no wallet
+ * and no login. mode="vc" shows the credential checker (/verify/vc, /verify/vc/:hash).
+ */
+export default function Verify({ mode = 'token' }) {
   const { tokenId } = useParams()
   const navigate = useNavigate()
   const { account } = useWallet()
@@ -20,13 +24,13 @@ export default function Verify() {
   const [state, setState] = useState({ loading: false, data: null, error: null })
 
   useEffect(() => {
-    if (tokenId === undefined) return
+    if (mode !== 'token' || tokenId === undefined) return
     setInput(tokenId)
     setState({ loading: true, data: null, error: null })
     api(`/api/public/tokens/${encodeURIComponent(tokenId)}`)
       .then(data => setState({ loading: false, data, error: null }))
       .catch(e => setState({ loading: false, data: null, error: e.message }))
-  }, [tokenId])
+  }, [tokenId, mode])
 
   const submit = (e) => {
     e.preventDefault()
@@ -41,6 +45,13 @@ export default function Verify() {
       )}
       <main className="max-w-3xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold text-white mb-2">Verify a credential or asset</h1>
+        <div className="flex gap-1 mb-6 border-b border-gray-800">
+          {[['token', '/verify', 'Token ID'], ['vc', '/verify/vc', 'Verifiable Credential (JSON)']].map(([m, to, label]) => (
+            <Link key={m} to={to} className={`px-3 py-2 text-sm -mb-px border-b-2 ${
+              mode === m ? 'border-brand-500 text-white' : 'border-transparent text-gray-400 hover:text-white'}`}>{label}</Link>
+          ))}
+        </div>
+        {mode === 'vc' ? <CredentialVerifier /> : (<>
         <p className="text-gray-400 text-sm mb-6">Enter a token ID to see who holds it, whether it is still valid, and its full history. No login needed.</p>
         <form onSubmit={submit} className="flex gap-2 mb-8">
           <input className="input" inputMode="numeric" placeholder="Token ID, for example 0" value={input}
@@ -97,6 +108,7 @@ export default function Verify() {
             </div>
           </div>
         )}
+        </>)}
       </main>
     </div>
   )

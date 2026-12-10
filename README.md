@@ -38,7 +38,7 @@ Every single action — registering an identity, assigning a role, minting an as
 |-------|-----------|---------|
 | Smart Contracts | Solidity 0.8.x | Business logic on the blockchain |
 | Blockchain (local) | Hardhat Network | Local Ethereum node for development |
-| Contract and API Testing | Hardhat + Chai + Supertest | 154 tests, including a real Safe 2-of-3 |
+| Contract and API Testing | Hardhat + Chai + Supertest | 180 tests, including a real Safe 2-of-3 |
 | Frontend | React 18 + Vite | User interface |
 | Web3 Library | ethers.js v6 | Connects frontend to blockchain |
 | Wallet | MetaMask | Signs transactions with your private key |
@@ -56,11 +56,12 @@ blockid/
 │   ├── DIDRegistry.sol       — Register, update, revoke DIDs
 │   ├── RBACManager.sol       — Assign and enforce roles
 │   ├── AssetNFT.sol          — ERC-721 NFT smart contract
+│   ├── CredentialRegistry.sol — Anchors Verifiable Credential hashes and their revoked flag
 │   └── PlatformCore.sol      — Main entry point, ties everything together, emits audit events
 ├── scripts/
 │   ├── deploy.js             — Deploys all 4 contracts to the blockchain
 │   └── seed.js               — Creates demo accounts, roles, and assets for presentation
-├── backend/src/              — Phase 3 API: SIWE login, indexer, vault, verifier (npm run backend)
+├── backend/src/              — API: SIWE login, indexer, vault, verifier, VC issuer (npm run backend)
 ├── test/
 │   ├── DIDRegistry.test.js
 │   ├── RBACManager.test.js
@@ -298,7 +299,25 @@ To verify all smart contract logic works correctly:
 npx hardhat test
 ```
 
-Expected output: **154 passing** (114 contract tests and 40 backend tests in `test/backend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the three base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
+Expected output: **180 passing** (127 contract tests and 53 backend tests in `test/backend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the four base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
+
+---
+
+## Phase 4: W3C Verifiable Credentials
+
+Still local and free. Credentials are [W3C VC Data Model 2.0](https://www.w3.org/TR/vc-data-model-2.0/) JSON documents; only their hash goes on-chain.
+
+| Part | Where | What it does |
+|------|-------|--------------|
+| CredentialRegistry | `contracts/CredentialRegistry.sol` | Stores, per credential hash: issuer and holder DID identities, the issuer's signing key, anchored and revoked time. `anchor`, `revoke` (onlyCore) and `isValid`. A hash can never be anchored twice, so a revoked credential cannot be revived. |
+| PlatformCore | `anchorCredential(hash, holder)`, `revokeCredential(hash)` | Manager or Admin with an active DID; the holder needs an active DID; stopped by pause. Each writes one `AuditEntry` (`VC_ANCHORED`, `VC_REVOKED`) whose `details` is the hash, never a claim. |
+| VC issuer | `backend/src/vc.js`, `POST /api/credentials` | Builds the VC (issuer = the Manager's own DID), hashes it (keccak256 of RFC 8785 canonical JSON, proof excluded), and returns EIP-712 typed data for MetaMask. The backend holds no key: the Manager signs (free), then anchors the hash (one transaction). Stored documents are encrypted with the vault scheme. |
+| Holder | `/credentials` page, `GET /api/credentials/mine` | The holder sees their credentials with live status and downloads the JSON to present anywhere. |
+| Public verifier | `/verify/vc` page, `POST /api/public/credentials/verify` | Paste or upload a credential: checks VC 2.0 shape, that the proof is for this chain and registry, the EIP-712 signature, that the hash is anchored, that the signer and both DIDs match the on-chain record, revocation and the validity period. `/verify/vc/<hash>` shows the on-chain status of a hash alone. |
+
+Why not Veramo: it brings a large plugin stack, its own database and a DID-resolver setup for what is here one format, one signature suite and one registry. The issuer is about 400 lines on `ethers`, which the project already uses. The proof object has the shape of the CCG `EthereumEip712Signature2021` suite (domain, types and primary type travel inside it), but it signs a fixed summary struct that includes the credential hash rather than the whole document, so it is named `BlockIDEip712Signature2026` to avoid claiming interoperability it does not have.
+
+Demo: sign in as the Manager, open **Credentials**, issue one to User1 (MetaMask asks for a signature, then a transaction). Switch to User1, open **Credentials**, press **Verify**. Change a claim in the downloaded JSON and verify it again on `/verify/vc` to see it rejected; revoke it as the Manager to see `REVOKED`.
 
 ---
 
@@ -385,7 +404,7 @@ The standard `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAl
 No names go on-chain: each token stores only its type, the IPFS CID of its metadata JSON and the keccak256 hash of that JSON, so anyone can check the metadata was not altered. The CID is computed locally (CIDv1, raw, sha2-256), so minting needs no IPFS account; on the local demo the JSON lives in `frontend/public/ipfs/` (written by `seed.js`) and in the browser that minted it. The Assets page shows "Metadata verified" when the hash matches.
 
 ### PlatformCore.sol
-The single entry point. DIDRegistry, RBACManager and AssetNFT accept state changes only from PlatformCore (set once at deploy with `setCore`), so every change to an identity, role or token goes through it and emits exactly one `AuditEntry`, which the Audit Trail page reads using `contract.queryFilter()`. The Admin can `pause()` it: that stops onboarding, role changes, minting, transfers and revocation, but not key recovery or the admin handover.
+The single entry point. DIDRegistry, RBACManager, AssetNFT and CredentialRegistry accept state changes only from PlatformCore (set once at deploy with `setCore`), so every change to an identity, role or token goes through it and emits exactly one `AuditEntry`, which the Audit Trail page reads using `contract.queryFilter()`. The Admin can `pause()` it: that stops onboarding, role changes, minting, transfers and revocation, but not key recovery or the admin handover.
 
 See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of each contract.
 

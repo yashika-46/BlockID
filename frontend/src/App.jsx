@@ -16,6 +16,7 @@ import Audit from './pages/Audit'
 import Profile from './pages/Profile'
 import Vault from './pages/Vault'
 import Verify from './pages/Verify'
+import Credentials from './pages/Credentials'
 
 const ANY_ROLE = [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]
 
@@ -31,6 +32,8 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/verify" element={<Verify />} />
+              <Route path="/verify/vc" element={<Verify mode="vc" />} />
+              <Route path="/verify/vc/:hash" element={<Verify mode="vc" />} />
               <Route path="/verify/:tokenId" element={<Verify />} />
               <Route path="/dashboard" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Dashboard /></RoleGate>} />
               <Route path="/profile" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Profile /></RoleGate>} />
@@ -45,6 +48,9 @@ export default function App() {
               } />
               <Route path="/access-control" element={
                 <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><AccessControl /></RoleGate>
+              } />
+              <Route path="/credentials" element={
+                <RoleGate allowedRoles={ANY_ROLE}><Credentials /></RoleGate>
               } />
               <Route path="/audit" element={
                 <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.AUDITOR]}><Audit /></RoleGate>
