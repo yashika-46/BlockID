@@ -6,10 +6,10 @@ import { ROLE, ROLE_NAME, ROLE_BADGE, shortenAddress } from '../utils/contracts'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER] },
-  { to: '/identity', label: 'Identities', roles: [ROLE.ADMIN] },
+  { to: '/identity', label: 'Identity', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER] },
   { to: '/assets', label: 'Assets', roles: [ROLE.ADMIN, ROLE.MANAGER] },
-  { to: '/my-assets', label: 'My Assets', roles: [ROLE.USER, ROLE.AUDITOR] },
-  { to: '/access-control', label: 'Access Control', roles: [ROLE.ADMIN] },
+  { to: '/my-assets', label: 'My Assets', roles: [ROLE.MANAGER, ROLE.USER, ROLE.AUDITOR] },
+  { to: '/access-control', label: 'Access Control', roles: [ROLE.ADMIN, ROLE.MANAGER] },
   { to: '/audit', label: 'Audit Trail', roles: [ROLE.ADMIN, ROLE.AUDITOR] },
   { to: '/profile', label: 'Profile', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER] },
 ]

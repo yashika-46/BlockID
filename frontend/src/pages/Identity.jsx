@@ -1,12 +1,17 @@
 import React, { useState } from 'react'
 import { useWallet } from '../context/WalletContext'
-import { getContract, formatTs } from '../utils/contracts'
+import { useRole } from '../context/RoleContext'
+import { getContract, formatTs, ROLE } from '../utils/contracts'
 import Layout from '../components/Layout'
 import TxStatus from '../components/TxStatus'
 
 export default function Identity() {
   const { signer } = useWallet()
+  const { hasDID, role, refresh } = useRole()
   const [form, setForm] = useState({ publicKey: '', endpoint: '' })
+  const [update, setUpdate] = useState({ publicKey: '', endpoint: '' })
+  const [updateTx, setUpdateTx] = useState({})
+  const [revokeTx, setRevokeTx] = useState({})
   const [txStatus, setTxStatus] = useState({ status: null, error: null, hash: null })
   const [lookup, setLookup] = useState({ address: '', doc: null, loading: false })
 
@@ -16,11 +21,39 @@ export default function Identity() {
     try {
       // Self-registration goes through PlatformCore so it lands in the audit trail.
       const core = getContract('PlatformCore', signer)
-      const tx = await core.registerIdentity(form.publicKey || '0xpubkey', form.endpoint || '')
+      const tx = await core.registerIdentity(form.publicKey, form.endpoint || '')
       await tx.wait()
       setTxStatus({ status: 'success', error: null, hash: tx.hash })
     } catch (e) {
       setTxStatus({ status: null, error: e.reason || e.message })
+    }
+  }
+
+  async function handleUpdate(e) {
+    e.preventDefault()
+    setUpdateTx({ status: 'pending' })
+    try {
+      const core = getContract('PlatformCore', signer)
+      const tx = await core.updateIdentity(update.publicKey, update.endpoint)
+      await tx.wait()
+      setUpdateTx({ status: 'success', hash: tx.hash })
+      refresh()
+    } catch (e) {
+      setUpdateTx({ status: null, error: e.reason || e.message })
+    }
+  }
+
+  async function handleRevoke() {
+    if (!window.confirm('Revoking your DID is permanent and switches off your role. Continue?')) return
+    setRevokeTx({ status: 'pending' })
+    try {
+      const core = getContract('PlatformCore', signer)
+      const tx = await core.revokeIdentity()
+      await tx.wait()
+      setRevokeTx({ status: 'success', hash: tx.hash })
+      refresh()
+    } catch (e) {
+      setRevokeTx({ status: null, error: e.reason || e.message })
     }
   }
 
@@ -47,7 +80,7 @@ export default function Identity() {
           <form onSubmit={handleRegister} className="space-y-3">
             <div>
               <label className="text-xs text-gray-400 mb-1 block">Public Key (hex)</label>
-              <input className="input" placeholder="0xabc123..." value={form.publicKey}
+              <input className="input" placeholder="0xabc123..." value={form.publicKey} required
                 onChange={e => setForm(f => ({ ...f, publicKey: e.target.value }))} />
             </div>
             <div>
@@ -59,6 +92,27 @@ export default function Identity() {
           </form>
           <TxStatus {...txStatus} txHash={txStatus.hash} />
         </div>
+
+        {hasDID && (
+          <div className="card">
+            <h2 className="text-base font-semibold text-white mb-4">Update Your DID</h2>
+            <form onSubmit={handleUpdate} className="space-y-3">
+              <input className="input" placeholder="New public key (hex)" value={update.publicKey} required
+                onChange={e => setUpdate(u => ({ ...u, publicKey: e.target.value }))} />
+              <input className="input" placeholder="Service endpoint (optional)" value={update.endpoint}
+                onChange={e => setUpdate(u => ({ ...u, endpoint: e.target.value }))} />
+              <button type="submit" className="btn-secondary w-full">Update DID</button>
+            </form>
+            <TxStatus {...updateTx} txHash={updateTx.hash} />
+            {role !== ROLE.ADMIN && (
+              <div className="mt-6 border-t border-gray-800 pt-4">
+                <p className="text-gray-400 text-xs mb-3">Revoking is permanent. Your role stops counting at once.</p>
+                <button onClick={handleRevoke} className="btn-danger w-full">Revoke My DID</button>
+                <TxStatus {...revokeTx} txHash={revokeTx.hash} />
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="card">
           <h2 className="text-base font-semibold text-white mb-4">Resolve DID</h2>

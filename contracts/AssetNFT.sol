@@ -2,207 +2,255 @@
 pragma solidity ^0.8.28;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
-import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
-import "./RBACManager.sol";
+
+/// @dev ERC-5192 minimal soulbound interface (https://eips.ethereum.org/EIPS/eip-5192).
+interface IERC5192 {
+    event Locked(uint256 tokenId);
+    event Unlocked(uint256 tokenId);
+
+    function locked(uint256 tokenId) external view returns (bool);
+}
 
 /**
  * @title AssetNFT
- * @dev ERC-721 NFT representing digital assets. Only ADMIN/MANAGER can mint.
- *      Each token tracks the DID of its assigned owner.
+ * @dev ERC-721 tokens of two kinds:
+ *        - CREDENTIAL: soulbound (ERC-5192). Locked from mint; it can never change owner.
+ *        - ASSET: a company asset. It moves only when its owner asks for a transfer and a
+ *          Manager or the Admin approves it, both through PlatformCore.
+ *
+ *      Only public data is stored on-chain: the token type, the IPFS CID of its metadata and
+ *      the keccak256 hash of that metadata, so anyone can check the metadata was not changed.
+ *      Names and descriptions live off-chain.
+ *
+ *      Every state-changing function is onlyCore. The standard ERC-721 paths (transferFrom,
+ *      safeTransferFrom, approve, setApprovalForAll) always revert, so a token can never move
+ *      without a PlatformCore AuditEntry. Revoked tokens are flagged, never burned, and can
+ *      never move again.
  */
-contract AssetNFT is ERC721URIStorage {
-    struct AssetMetadata {
-        string name;
-        string description;
-        string assetType;
-        string ownerDID;
+contract AssetNFT is ERC721, IERC5192 {
+    enum TokenType { CREDENTIAL, ASSET }
+
+    struct TokenInfo {
+        TokenType tokenType;
+        string cid;
+        bytes32 contentHash;
         uint256 mintedAt;
         address mintedBy;
         bool revoked;
     }
 
-    RBACManager public immutable rbacManager;
-    /// @dev The account that deployed this contract; the only one allowed to set the orchestrator.
+    bytes4 private constant _INTERFACE_ID_ERC5192 = 0xb45a3c0e;
+
+    /// @dev The deployer; its only power is the one-time setCore call.
     address public immutable deployer;
-    address public authorizedOrchestrator;
+    /// @dev PlatformCore, the only address allowed to change state.
+    address public core;
 
     uint256 private _nextTokenId;
-    mapping(uint256 => AssetMetadata) private _assetData;
+    mapping(uint256 => TokenInfo) private _tokens;
+    /// @dev tokenId => recipient the owner asked to transfer to, or zero.
+    mapping(uint256 => address) private _pendingTransfer;
+    /// @dev Set only while approveTransfer moves a token.
+    bool private _coreTransfer;
 
-    event AssetMinted(
+    event CoreSet(address indexed core);
+    event TokenMinted(
         uint256 indexed tokenId,
         address indexed to,
-        string ownerDID,
-        string name,
+        TokenType tokenType,
+        string cid,
+        bytes32 contentHash,
         address mintedBy,
         uint256 timestamp
     );
-    event AssetRevoked(
-        uint256 indexed tokenId,
-        string ownerDID,
-        address revokedBy,
-        uint256 timestamp
-    );
-    event OwnershipTransferred(
+    event TokenRevoked(uint256 indexed tokenId, address revokedBy, uint256 timestamp);
+    event TransferRequested(uint256 indexed tokenId, address indexed from, address indexed to);
+    event TransferRequestCanceled(uint256 indexed tokenId, address indexed from, address indexed to);
+    event TransferApproved(
         uint256 indexed tokenId,
         address indexed from,
         address indexed to,
-        string newOwnerDID,
+        address approvedBy,
         uint256 timestamp
     );
 
-    event OrchestratorSet(address indexed orchestrator);
-
-    modifier onlyOrchestrator() {
-        require(msg.sender == authorizedOrchestrator, "AssetNFT: caller is not orchestrator");
+    modifier onlyCore() {
+        require(core != address(0) && msg.sender == core, "AssetNFT: caller is not PlatformCore");
         _;
     }
 
-    modifier onlyMinter() {
-        if (msg.sender != authorizedOrchestrator) {
-            RBACManager.Role role = rbacManager.getRole(msg.sender);
-            require(
-                role == RBACManager.Role.ADMIN || role == RBACManager.Role.MANAGER,
-                "AssetNFT: caller is not ADMIN or MANAGER"
-            );
-        }
-        _;
-    }
-
-    modifier onlyAdmin() {
-        if (msg.sender != authorizedOrchestrator) {
-            require(
-                rbacManager.isAdmin(msg.sender),
-                "AssetNFT: caller is not ADMIN"
-            );
-        }
-        _;
-    }
-
-    constructor(address rbacManagerAddress) ERC721("DigitalAsset", "DASSET") {
-        rbacManager = RBACManager(rbacManagerAddress);
+    constructor() ERC721("DigitalAsset", "DASSET") {
         deployer = msg.sender;
     }
 
-    /// @dev One-time authorization of PlatformCore. Only the deployer may call this, so the
-    ///      orchestrator (an unrestricted minter and revoker) cannot be claimed by front-running.
-    function setOrchestrator(address orchestrator) external {
+    /// @dev One-time wiring of PlatformCore, done by the deploy script right after deploy.
+    ///      Only the deployer may call it, so it cannot be claimed by front-running.
+    function setCore(address core_) external {
         require(msg.sender == deployer, "AssetNFT: caller is not deployer");
-        require(authorizedOrchestrator == address(0), "AssetNFT: orchestrator already set");
-        require(orchestrator != address(0), "AssetNFT: zero address");
-        authorizedOrchestrator = orchestrator;
-        emit OrchestratorSet(orchestrator);
+        require(core == address(0), "AssetNFT: core already set");
+        require(core_ != address(0), "AssetNFT: zero core");
+        core = core_;
+        emit CoreSet(core_);
     }
 
-    function mintAsset(
+    // ---------------------------------------------------------------------
+    // Core-only writes
+    // ---------------------------------------------------------------------
+
+    function mint(
         address to,
-        string calldata name,
-        string calldata description,
-        string calldata assetType,
-        string calldata ownerDID,
-        string calldata tokenURI_
-    ) external onlyMinter returns (uint256) {
+        TokenType tokenType,
+        string calldata cid,
+        bytes32 contentHash,
+        address mintedBy
+    ) external onlyCore returns (uint256 tokenId) {
         require(to != address(0), "AssetNFT: mint to zero address");
-        require(bytes(name).length > 0, "AssetNFT: empty name");
+        require(bytes(cid).length > 0, "AssetNFT: empty CID");
+        require(contentHash != bytes32(0), "AssetNFT: empty content hash");
 
-        uint256 tokenId = _nextTokenId++;
-        _safeMint(to, tokenId);
-        _setTokenURI(tokenId, tokenURI_);
-
-        _assetData[tokenId] = AssetMetadata({
-            name: name,
-            description: description,
-            assetType: assetType,
-            ownerDID: ownerDID,
+        tokenId = _nextTokenId++;
+        _tokens[tokenId] = TokenInfo({
+            tokenType: tokenType,
+            cid: cid,
+            contentHash: contentHash,
             mintedAt: block.timestamp,
-            mintedBy: msg.sender,
+            mintedBy: mintedBy,
             revoked: false
         });
+        // _mint, not _safeMint: no onERC721Received callback into the recipient, so no
+        // reentrancy path during minting.
+        _mint(to, tokenId);
 
-        emit AssetMinted(tokenId, to, ownerDID, name, msg.sender, block.timestamp);
-        return tokenId;
+        emit TokenMinted(tokenId, to, tokenType, cid, contentHash, mintedBy, block.timestamp);
+        if (tokenType == TokenType.CREDENTIAL) emit Locked(tokenId);
     }
 
-    function revokeAsset(uint256 tokenId) external onlyAdmin {
-        require(_ownerOf(tokenId) != address(0), "AssetNFT: token does not exist");
-        require(!_assetData[tokenId].revoked, "AssetNFT: already revoked");
+    function revoke(uint256 tokenId, address revokedBy) external onlyCore {
+        _requireOwned(tokenId);
+        TokenInfo storage info = _tokens[tokenId];
+        require(!info.revoked, "AssetNFT: already revoked");
+        info.revoked = true;
+        delete _pendingTransfer[tokenId];
 
-        _assetData[tokenId].revoked = true;
-        emit AssetRevoked(
-            tokenId,
-            _assetData[tokenId].ownerDID,
-            msg.sender,
-            block.timestamp
-        );
+        emit TokenRevoked(tokenId, revokedBy, block.timestamp);
+        // A credential was locked from mint; an asset becomes locked now.
+        if (info.tokenType == TokenType.ASSET) emit Locked(tokenId);
     }
 
-    /// @dev Direct transfer by the token owner or an ADMIN.
-    function transferAsset(
-        uint256 tokenId,
-        address to,
-        string calldata newOwnerDID
-    ) external {
-        _transferAsset(msg.sender, tokenId, to, newOwnerDID);
-    }
-
-    /// @dev Transfer requested through PlatformCore. The orchestrator passes the original caller
-    ///      as `operator`, and the owner-or-ADMIN check runs against that address, never against
-    ///      the orchestrator itself, so PlatformCore needs no ADMIN role.
-    function transferAssetFor(
-        address operator,
-        uint256 tokenId,
-        address to,
-        string calldata newOwnerDID
-    ) external onlyOrchestrator {
-        _transferAsset(operator, tokenId, to, newOwnerDID);
-    }
-
-    function _transferAsset(
-        address operator,
-        uint256 tokenId,
-        address to,
-        string calldata newOwnerDID
-    ) internal {
-        address from = ownerOf(tokenId);
-        require(
-            from == operator || rbacManager.isAdmin(operator),
-            "AssetNFT: not token owner or admin"
-        );
-        require(!_assetData[tokenId].revoked, "AssetNFT: token is revoked");
+    /// @dev `owner` asks to move ASSET `tokenId` to `to`. Replaces any earlier request.
+    function requestTransfer(address owner, uint256 tokenId, address to) external onlyCore {
+        require(ownerOf(tokenId) == owner, "AssetNFT: caller is not the token owner");
+        _requireTransferable(tokenId);
         require(to != address(0), "AssetNFT: transfer to zero address");
-
-        _assetData[tokenId].ownerDID = newOwnerDID;
-        _transfer(from, to, tokenId);
-
-        emit OwnershipTransferred(tokenId, from, to, newOwnerDID, block.timestamp);
+        require(to != owner, "AssetNFT: already the owner");
+        _pendingTransfer[tokenId] = to;
+        emit TransferRequested(tokenId, owner, to);
     }
 
-    function getAssetMetadata(uint256 tokenId)
+    function cancelTransfer(address owner, uint256 tokenId) external onlyCore returns (address to) {
+        require(ownerOf(tokenId) == owner, "AssetNFT: caller is not the token owner");
+        to = _pendingTransfer[tokenId];
+        require(to != address(0), "AssetNFT: no pending transfer");
+        delete _pendingTransfer[tokenId];
+        emit TransferRequestCanceled(tokenId, owner, to);
+    }
+
+    /// @dev Completes the owner's pending request. PlatformCore checks the approver's role.
+    function approveTransfer(uint256 tokenId, address approvedBy)
         external
-        view
-        returns (AssetMetadata memory)
+        onlyCore
+        returns (address from, address to)
     {
-        require(_ownerOf(tokenId) != address(0), "AssetNFT: token does not exist");
-        return _assetData[tokenId];
+        from = ownerOf(tokenId);
+        to = _pendingTransfer[tokenId];
+        require(to != address(0), "AssetNFT: no pending transfer");
+        _requireTransferable(tokenId);
+        delete _pendingTransfer[tokenId];
+
+        _coreTransfer = true;
+        _transfer(from, to, tokenId);
+        _coreTransfer = false;
+
+        emit TransferApproved(tokenId, from, to, approvedBy, block.timestamp);
+    }
+
+    // ---------------------------------------------------------------------
+    // Standard ERC-721 transfer and approval paths are closed
+    // ---------------------------------------------------------------------
+
+    function approve(address, uint256) public pure override {
+        revert("AssetNFT: approvals are disabled");
+    }
+
+    function setApprovalForAll(address, bool) public pure override {
+        revert("AssetNFT: approvals are disabled");
+    }
+
+    /// @dev Every owner change other than a mint must come from approveTransfer, and never
+    ///      for a locked (credential or revoked) token. This is what makes the inherited
+    ///      transferFrom and safeTransferFrom revert for everyone, owners included.
+    function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
+        address from = _ownerOf(tokenId);
+        if (from != address(0)) {
+            require(_coreTransfer, "AssetNFT: transfers only through PlatformCore");
+            require(!locked(tokenId), "AssetNFT: token is locked");
+        }
+        return super._update(to, tokenId, auth);
+    }
+
+    // ---------------------------------------------------------------------
+    // Views
+    // ---------------------------------------------------------------------
+
+    /// @dev ERC-5192: credentials are always locked; assets once revoked.
+    function locked(uint256 tokenId) public view returns (bool) {
+        _requireOwned(tokenId);
+        TokenInfo storage info = _tokens[tokenId];
+        return info.tokenType == TokenType.CREDENTIAL || info.revoked;
+    }
+
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        _requireOwned(tokenId);
+        return string.concat("ipfs://", _tokens[tokenId].cid);
+    }
+
+    function getTokenInfo(uint256 tokenId) external view returns (TokenInfo memory) {
+        _requireOwned(tokenId);
+        return _tokens[tokenId];
+    }
+
+    function pendingTransfer(uint256 tokenId) external view returns (address) {
+        return _pendingTransfer[tokenId];
+    }
+
+    function isRevoked(uint256 tokenId) external view returns (bool) {
+        _requireOwned(tokenId);
+        return _tokens[tokenId].revoked;
     }
 
     function totalSupply() external view returns (uint256) {
         return _nextTokenId;
     }
 
-    function tokensOfOwner(address owner)
-        external
-        view
-        returns (uint256[] memory)
-    {
+    function tokensOfOwner(address owner) external view returns (uint256[] memory) {
         uint256 count = balanceOf(owner);
         uint256[] memory ids = new uint256[](count);
         uint256 idx = 0;
-        for (uint256 i = 0; i < _nextTokenId; i++) {
+        for (uint256 i = 0; i < _nextTokenId && idx < count; i++) {
             if (_ownerOf(i) == owner) {
                 ids[idx++] = i;
             }
         }
         return ids;
+    }
+
+    function supportsInterface(bytes4 interfaceId) public view override returns (bool) {
+        return interfaceId == _INTERFACE_ID_ERC5192 || super.supportsInterface(interfaceId);
+    }
+
+    function _requireTransferable(uint256 tokenId) internal view {
+        TokenInfo storage info = _tokens[tokenId];
+        require(info.tokenType == TokenType.ASSET, "AssetNFT: credentials are soulbound");
+        require(!info.revoked, "AssetNFT: token is revoked");
     }
 }

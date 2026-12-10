@@ -10,6 +10,19 @@
       {
         "indexed": true,
         "internalType": "address",
+        "name": "core",
+        "type": "address"
+      }
+    ],
+    "name": "CoreSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
         "name": "identity",
         "type": "address"
       },
@@ -216,19 +229,6 @@
     "type": "event"
   },
   {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "registrar",
-        "type": "address"
-      }
-    ],
-    "name": "RegistrarSet",
-    "type": "event"
-  },
-  {
     "inputs": [],
     "name": "GUARDIAN_COUNT",
     "outputs": [
@@ -258,6 +258,11 @@
     "inputs": [
       {
         "internalType": "address",
+        "name": "guardian",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
         "name": "identity",
         "type": "address"
       },
@@ -268,7 +273,13 @@
       }
     ],
     "name": "approveRecovery",
-    "outputs": [],
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "recovered",
+        "type": "bool"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "function"
   },
@@ -281,6 +292,19 @@
       }
     ],
     "name": "controllerOf",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "core",
     "outputs": [
       {
         "internalType": "address",
@@ -524,24 +548,6 @@
   {
     "inputs": [
       {
-        "internalType": "string",
-        "name": "publicKey",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "serviceEndpoint",
-        "type": "string"
-      }
-    ],
-    "name": "registerDID",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
         "internalType": "address",
         "name": "subject",
         "type": "address"
@@ -557,22 +563,9 @@
         "type": "string"
       }
     ],
-    "name": "registerDIDFor",
+    "name": "registerDID",
     "outputs": [],
     "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "registrar",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -661,7 +654,13 @@
     "type": "function"
   },
   {
-    "inputs": [],
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
     "name": "revokeDID",
     "outputs": [],
     "stateMutability": "nonpayable",
@@ -669,6 +668,11 @@
   },
   {
     "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      },
       {
         "internalType": "address",
         "name": "newController",
@@ -688,6 +692,24 @@
   {
     "inputs": [
       {
+        "internalType": "address",
+        "name": "core_",
+        "type": "address"
+      }
+    ],
+    "name": "setCore",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      },
+      {
         "internalType": "address[]",
         "name": "guardians",
         "type": "address[]"
@@ -702,17 +724,9 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "_registrar",
+        "name": "caller",
         "type": "address"
-      }
-    ],
-    "name": "setRegistrar",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
+      },
       {
         "internalType": "string",
         "name": "publicKey",

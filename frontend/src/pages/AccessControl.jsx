@@ -1,11 +1,12 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { ethers } from 'ethers'
 import { useWallet } from '../context/WalletContext'
+import { useRole } from '../context/RoleContext'
 import { getContract, ROLE, ROLE_NAME, ROLE_BADGE } from '../utils/contracts'
 import Layout from '../components/Layout'
 import TxStatus from '../components/TxStatus'
 
-const ROLES = [
+const ALL_ROLES = [
   { value: ROLE.MANAGER, label: 'MANAGER' },
   { value: ROLE.AUDITOR, label: 'AUDITOR' },
   { value: ROLE.USER, label: 'USER' },
@@ -13,6 +14,30 @@ const ROLES = [
 
 export default function AccessControl() {
   const { signer } = useWallet()
+  const { role } = useRole()
+  const isAdmin = role === ROLE.ADMIN
+  // Permission matrix: the admin manages Manager, Auditor and User; a manager only User.
+  const ROLES = isAdmin ? ALL_ROLES : ALL_ROLES.filter(r => r.value === ROLE.USER)
+  const [paused, setPaused] = useState(null)
+  const [pauseTx, setPauseTx] = useState({})
+
+  async function loadPaused() {
+    try { setPaused(await getContract('PlatformCore', signer).paused()) } catch {}
+  }
+  useEffect(() => { if (signer) loadPaused() }, [signer])
+
+  async function togglePause() {
+    setPauseTx({ status: 'pending' })
+    try {
+      const core = getContract('PlatformCore', signer)
+      const tx = paused ? await core.unpause() : await core.pause()
+      await tx.wait()
+      setPauseTx({ status: 'success', hash: tx.hash })
+      loadPaused()
+    } catch (e) {
+      setPauseTx({ status: null, error: e.reason || e.message })
+    }
+  }
   const [assign, setAssign] = useState({ address: '', role: ROLE.USER })
   const [revoke, setRevoke] = useState({ address: '' })
   const [check, setCheck] = useState({ address: '', roleValue: null })
@@ -78,6 +103,21 @@ export default function AccessControl() {
     <Layout>
       <h1 className="text-2xl font-bold text-white mb-6">Access Control</h1>
 
+      {isAdmin && (
+        <div className="card mb-6">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="font-semibold text-white">Platform {paused ? 'paused' : 'running'}</h2>
+              <p className="text-gray-400 text-sm">Pausing stops onboarding, role changes, minting, transfers and revocation. Key recovery and the admin handover keep working.</p>
+            </div>
+            <button onClick={togglePause} className={paused ? 'btn-primary shrink-0' : 'btn-danger shrink-0'} disabled={paused === null}>
+              {paused ? 'Unpause' : 'Pause'}
+            </button>
+          </div>
+          <TxStatus status={pauseTx.status} error={pauseTx.error} txHash={pauseTx.hash} />
+        </div>
+      )}
+
       <div className="grid md:grid-cols-2 gap-6 mb-6">
         <div className="card">
           <h2 className="font-semibold text-white mb-4">Assign Role</h2>
@@ -116,7 +156,7 @@ export default function AccessControl() {
       <div className="card mb-6">
         <h2 className="font-semibold text-white mb-2">Add New User</h2>
         <p className="text-gray-400 text-sm mb-4">
-          One admin transaction registers a DID for the address and assigns its role. Two immutable audit entries are written on-chain.
+          One transaction registers a DID for the address (if it has none) and assigns its role, with one audit entry for each.
         </p>
         <form onSubmit={handleOnboard} className="grid md:grid-cols-2 gap-3">
           <div>

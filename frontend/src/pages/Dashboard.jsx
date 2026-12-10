@@ -41,6 +41,8 @@ export default function Dashboard() {
     ] : []),
     ...(role === ROLE.MANAGER ? [
       { to: '/assets', icon: '🖼️', label: 'Manage Assets', color: 'bg-blue-800 hover:bg-blue-700' },
+      { to: '/access-control', icon: '🛡️', label: 'Manage Users', color: 'bg-indigo-800 hover:bg-indigo-700' },
+      { to: '/my-assets', icon: '🎓', label: 'My Tokens', color: 'bg-green-800 hover:bg-green-700' },
     ] : []),
     ...(role === ROLE.AUDITOR ? [
       { to: '/audit', icon: '📋', label: 'Audit Trail', color: 'bg-yellow-800 hover:bg-yellow-700' },

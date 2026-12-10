@@ -3,6 +3,9 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 const { deployedPlatform, Role, AuditAction } = require("./helpers/fixtures");
+
+const CID = "bafkreidemo";
+const HASH = ethers.id("demo metadata");
 const { createSafe, execSafeTransaction } = require("../scripts/lib/safe");
 
 const NO_TOKEN = ethers.MaxUint256;
@@ -23,7 +26,6 @@ describe("Phase 2 governance", function () {
     });
     const safeAddress = await safe.getAddress();
     const coreAddress = await ctx.platformCore.getAddress();
-    const rbacAddress = await ctx.rbacManager.getAddress();
 
     // The Safe registers its own DID through PlatformCore (a 2-of-3 Safe transaction).
     await execSafeTransaction(
@@ -34,11 +36,11 @@ describe("Phase 2 governance", function () {
     );
 
     // Step 1: the deployer starts the handover. Step 2: after the delay, the Safe accepts.
-    await ctx.rbacManager.connect(ctx.admin).beginAdminTransfer(safeAddress);
+    await ctx.platformCore.connect(ctx.admin).beginAdminTransfer(safeAddress);
     await time.increase(ctx.adminTransferDelay);
     await execSafeTransaction(
       safe,
-      { to: rbacAddress, data: ctx.rbacManager.interface.encodeFunctionData("acceptAdminTransfer") },
+      { to: coreAddress, data: ctx.platformCore.interface.encodeFunctionData("acceptAdminTransfer") },
       [owner2, owner3],
       ctx.admin
     );
@@ -102,12 +104,13 @@ describe("Phase 2 governance", function () {
     it("the former deployer key and the Safe owners alone can no longer act as admin", async function () {
       const { platformCore, rbacManager, admin, owner1, user } = await loadFixture(safeAdminPlatform);
       await expect(platformCore.connect(admin).assignRole(user.address, Role.USER)).to.be.revertedWith(
-        "PlatformCore: caller is not ADMIN"
+        "RBACManager: caller cannot grant this role"
       );
       await expect(platformCore.connect(owner1).assignRole(user.address, Role.USER)).to.be.revertedWith(
-        "PlatformCore: caller is not ADMIN"
+        "RBACManager: caller cannot grant this role"
       );
-      await expect(rbacManager.connect(admin).beginAdminTransfer(admin.address)).to.be.revertedWith(
+      await expect(platformCore.connect(admin).pause()).to.be.revertedWith("PlatformCore: caller is not ADMIN");
+      await expect(platformCore.connect(admin).beginAdminTransfer(admin.address)).to.be.revertedWith(
         "RBACManager: caller is not the admin"
       );
     });
@@ -115,7 +118,7 @@ describe("Phase 2 governance", function () {
     it("the Safe can hand admin on again, but only through the same delayed two-step process", async function () {
       const { safe, rbacManager, owner1, owner2, outsider, didRegistry, platformCore } =
         await loadFixture(safeAdminPlatform);
-      const rbacAddress = await rbacManager.getAddress();
+      const coreAddress = await platformCore.getAddress();
       const { safe: safe2 } = await createSafe(ethers, outsider, {
         owners: [owner1.address, owner2.address, outsider.address],
         threshold: 2,
@@ -132,11 +135,11 @@ describe("Phase 2 governance", function () {
 
       await execSafeTransaction(
         safe,
-        { to: rbacAddress, data: rbacManager.interface.encodeFunctionData("beginAdminTransfer", [safe2Address]) },
+        { to: coreAddress, data: platformCore.interface.encodeFunctionData("beginAdminTransfer", [safe2Address]) },
         [owner1, owner2],
         outsider
       );
-      const accept = { to: rbacAddress, data: rbacManager.interface.encodeFunctionData("acceptAdminTransfer") };
+      const accept = { to: coreAddress, data: platformCore.interface.encodeFunctionData("acceptAdminTransfer") };
       // GS013: the inner call reverted (delay not over).
       await expect(execSafeTransaction(safe2, accept, [owner1, owner2], outsider)).to.be.revertedWith("GS013");
       await time.increase(await rbacManager.adminTransferDelay());
@@ -153,11 +156,11 @@ describe("Phase 2 governance", function () {
 
       await platformCore.connect(manager).registerIdentity("0xmanagerkey", "");
       await platformCore.connect(admin).assignRole(manager.address, Role.MANAGER);
-      await didRegistry.connect(manager).setGuardians([g1.address, g2.address, g3.address]);
+      await platformCore.connect(manager).setGuardians([g1.address, g2.address, g3.address]);
 
       // The manager loses their key. Two guardians move the DID to a new wallet.
-      await didRegistry.connect(g1).approveRecovery(manager.address, newWallet.address);
-      await didRegistry.connect(g2).approveRecovery(manager.address, newWallet.address);
+      await platformCore.connect(g1).approveRecovery(manager.address, newWallet.address);
+      await platformCore.connect(g2).approveRecovery(manager.address, newWallet.address);
 
       return { ...ctx, g1, g2, g3, newWallet };
     }
@@ -167,7 +170,7 @@ describe("Phase 2 governance", function () {
       expect(await rbacManager.getRole(manager.address)).to.equal(Role.NONE);
       await platformCore.connect(user).registerIdentity("0xuserkey", "");
       await expect(
-        platformCore.connect(manager).mintAndAllocateAsset(user.address, "n", "d", "t", "ipfs://x")
+        platformCore.connect(manager).mintCredential(user.address, CID, HASH)
       ).to.be.revertedWith("PlatformCore: caller is not ADMIN or MANAGER");
     });
 
@@ -195,9 +198,9 @@ describe("Phase 2 governance", function () {
       const { platformCore, manager, newWallet, user } = await loadFixture(recoveredManager);
       await platformCore.connect(newWallet).reclaimRole(manager.address);
       await platformCore.connect(user).registerIdentity("0xuserkey", "");
-      await platformCore.connect(newWallet).mintAndAllocateAsset(user.address, "n", "d", "t", "ipfs://x");
+      await platformCore.connect(newWallet).mintCredential(user.address, CID, HASH);
       await expect(
-        platformCore.connect(manager).mintAndAllocateAsset(user.address, "n", "d", "t", "ipfs://y")
+        platformCore.connect(manager).mintCredential(user.address, CID, HASH)
       ).to.be.revertedWith("PlatformCore: caller is not ADMIN or MANAGER");
     });
 

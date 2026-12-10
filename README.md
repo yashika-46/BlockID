@@ -257,22 +257,23 @@ Switch between accounts in MetaMask to demonstrate each role:
 
 | Account | Role | What You Can Do |
 |---------|------|----------------|
-| Account #0 | ADMIN | Everything — register identities, assign roles, mint assets, audit |
-| Account #1 | MANAGER | Mint and allocate NFT assets |
+| Account #0 | ADMIN | Grant Manager, Auditor and User; mint; approve transfers; revoke tokens; pause; audit |
+| Account #1 | MANAGER | Grant and revoke User; mint credentials and assets; approve asset transfers; revoke tokens |
 | Account #2 | AUDITOR | View full audit trail |
-| Account #3 | USER | View own assets |
+| Account #3 | USER | View own tokens; request the transfer of an asset |
 
-**Adding a new user (Admin):** Go to **Access Control → Add New User**, enter the new wallet address, choose a role, and approve. One transaction registers a DID for that address and assigns the role; two audit entries are written on-chain.
+**Adding a new user (Admin or Manager):** Go to **Access Control → Add New User**, enter the new wallet address, choose a role, and approve. One transaction registers a DID for that address (if it has none) and assigns the role, with one audit entry for each.
 
 **Suggested demo flow:**
 
 1. **Connect as Admin** → Dashboard shows your DID and role
 2. **Go to Identity** → Register a new DID for your wallet
 3. **Go to Access Control** → Assign Manager role to Account #1
-4. **Go to Assets** → Mint a new NFT ("Security Certificate"), assign it to Account #3
-5. **Switch to Account #3 in MetaMask** → Go to My Assets → the NFT appears
-6. **Switch back to Admin** → Go to Audit Trail → every action is listed with timestamps, transaction hashes, block numbers
-7. **Try to mint as Account #3** → Go to Assets page — it redirects you away because the smart contract won't allow it
+4. **Go to Assets** → Mint a Credential ("Security Certificate") for Account #3, and an Asset ("Laptop")
+5. **Switch to Account #3 in MetaMask** → Go to My Assets → both appear. The credential is soulbound; for the laptop, request a transfer to Account #4
+6. **Switch to Account #1 (Manager)** → Go to Assets → approve the transfer request; the laptop moves
+7. **Switch back to Admin** → Go to Audit Trail → every action is listed with timestamps, transaction hashes, block numbers
+8. **Try to mint as Account #3** → Go to Assets page — it redirects you away because the smart contract won't allow it
 
 ---
 
@@ -283,7 +284,7 @@ To verify all smart contract logic works correctly:
 npx hardhat test
 ```
 
-Expected output: **99 passing**
+Expected output: **114 passing**. `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the three base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
 
 ---
 
@@ -328,22 +329,32 @@ All of these also run against a local node (`--network localhost`) with no `.env
 ## Smart Contracts Explained
 
 ### DIDRegistry.sol
-Stores one DID document per identity. When you register, it creates a network-qualified DID: `did:ethr:sepolia:0x<your_address>` on Sepolia, `did:ethr:0x7a69:0x<your_address>` on the local Hardhat chain (chain ID 31337 in hex). Only the DID's current controller can update or revoke it.
+Stores one DID document per identity. Like RBACManager and AssetNFT, it accepts state changes only from PlatformCore (`onlyCore`), which passes in the real caller; a direct call reverts. When you register, it creates a network-qualified DID: `did:ethr:sepolia:0x<your_address>` on Sepolia, `did:ethr:0x7a69:0x<your_address>` on the local Hardhat chain (chain ID 31337 in hex). Only the DID's current controller can update or revoke it.
 
 The DID name never changes, but the key that controls it can:
-- **Key rotation**: `rotateKey(newAddress, newPublicKey)` hands control to a new wallet.
-- **Guardian recovery**: `setGuardians([a, b, c])` names three guardians. If you lose your key, any 2 of them call `approveRecovery(yourIdentity, newWallet)` and control moves to the new wallet.
+- **Key rotation**: `PlatformCore.rotateKey(newAddress, newPublicKey)` hands control to a new wallet.
+- **Guardian recovery**: `PlatformCore.setGuardians([a, b, c])` names three guardians. If you lose your key, any 2 of them call `PlatformCore.approveRecovery(yourIdentity, newWallet)` and control moves to the new wallet.
 
 The old address is then *retired*: it can never control a DID again, and any role it held stops counting immediately. The new wallet calls `PlatformCore.reclaimRole(oldAddress)` to get the role back (logged as a `Role Moved` audit entry).
 
 ### RBACManager.sol
-Stores a mapping of `address → Role`. There is exactly **one** Admin. The deployer starts as Admin, and the role can only move through a two-step, delayed handover: the Admin calls `beginAdminTransfer(newAdmin)`, waits `adminTransferDelay` (1 hour by default), then the new Admin calls `acceptAdminTransfer()`. The intended new Admin is a **Safe 2-of-3 multisig**, so every admin action needs two of three owners to sign. ADMIN cannot be granted through `assignRole()`, and the Admin cannot be revoked or demoted, so the platform can never be left without an admin. Only the Admin can call `assignRole()` or `revokeRole()`.
+Stores a mapping of `address → Role`. There is exactly **one** Admin. The deployer starts as Admin, and the role can only move through a two-step, delayed handover: the Admin calls `PlatformCore.beginAdminTransfer(newAdmin)`, waits `adminTransferDelay` (1 hour by default), then the new Admin calls `PlatformCore.acceptAdminTransfer()`. The intended new Admin is a **Safe 2-of-3 multisig**, so every admin action needs two of three owners to sign. ADMIN cannot be granted through `assignRole()`, and the Admin cannot be revoked or demoted, so the platform can never be left without an admin.
+
+Permission matrix: the Admin grants and revokes Manager, Auditor and User; a Manager grants and revokes User only, and cannot touch an account that holds any other role. A role counts (`hasActiveRole`, `getRole`) only while its holder controls an active DID, so revoking a DID switches the role off at once. `getRoleMembers(role)` lists the holders of a role.
 
 ### AssetNFT.sol
-An ERC-721 compliant NFT contract. Each token has on-chain metadata: name, description, type, ownerDID, mintedAt, mintedBy, and a revoked flag. The `tokensOfOwner()` function lets the frontend fetch all NFTs belonging to an address. Only the authorized orchestrator (PlatformCore) or an Admin/Manager can mint tokens.
+An ERC-721 contract with two kinds of token:
+- **CREDENTIAL**: soulbound (ERC-5192, `locked()` is true). It can never change owner.
+- **ASSET**: a company asset. It moves only when its owner calls `PlatformCore.requestTransfer(tokenId, to)` and a Manager or the Admin calls `PlatformCore.approveTransfer(tokenId)`.
+
+The standard `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll` always revert, so a token can never move without an audit entry. Revoked tokens are flagged, never burned, and cannot move again.
+
+No names go on-chain: each token stores only its type, the IPFS CID of its metadata JSON and the keccak256 hash of that JSON, so anyone can check the metadata was not altered. The CID is computed locally (CIDv1, raw, sha2-256), so minting needs no IPFS account; on the local demo the JSON lives in `frontend/public/ipfs/` (written by `seed.js`) and in the browser that minted it. The Assets page shows "Metadata verified" when the hash matches.
 
 ### PlatformCore.sol
-The main entry point for the frontend. Instead of calling three separate contracts, the UI calls PlatformCore which orchestrates everything in a single transaction. It also emits a unified `AuditEntry` event for every operation, which the Audit Trail page reads using `contract.queryFilter()`.
+The single entry point. DIDRegistry, RBACManager and AssetNFT accept state changes only from PlatformCore (set once at deploy with `setCore`), so every change to an identity, role or token goes through it and emits exactly one `AuditEntry`, which the Audit Trail page reads using `contract.queryFilter()`. The Admin can `pause()` it: that stops onboarding, role changes, minting, transfers and revocation, but not key recovery or the admin handover.
+
+See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of each contract.
 
 ---
 
@@ -355,6 +366,8 @@ The main entry point for the frontend. Instead of calling three separate contrac
 | Tamper-proof records | Blockchain state is immutable; events cannot be deleted |
 | Cryptographic identity | DID is derived from your wallet's secp256k1 key pair |
 | Enforced access control | Solidity modifiers reject unauthorized calls at the EVM level |
+| No audit bypass | Base contracts accept writes only from PlatformCore, which logs every action |
+| Non-tradable credentials | Credentials are soulbound (ERC-5192); assets move only with Manager approval |
 | Non-repudiation | Every transaction is signed by the sender's private key |
 | Complete audit trail | On-chain events are permanent and publicly verifiable |
 

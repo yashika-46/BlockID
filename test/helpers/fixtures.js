@@ -2,18 +2,33 @@ const { ethers } = require("hardhat");
 const { deployPlatform } = require("../../scripts/lib/deployPlatform");
 
 const Role = { ADMIN: 0, MANAGER: 1, AUDITOR: 2, USER: 3, NONE: 4 };
-const AuditAction = {
-  DID_REGISTERED: 0,
-  DID_UPDATED: 1,
-  DID_REVOKED: 2,
-  ROLE_ASSIGNED: 3,
-  ROLE_REVOKED: 4,
-  ASSET_MINTED: 5,
-  ASSET_ALLOCATED: 6,
-  ASSET_TRANSFERRED: 7,
-  ASSET_REVOKED: 8,
-  ROLE_MOVED: 9
-};
+const TokenType = { CREDENTIAL: 0, ASSET: 1 };
+// Must match PlatformCore.AuditAction, in order.
+const AuditAction = Object.fromEntries(
+  [
+    "DID_REGISTERED",
+    "DID_UPDATED",
+    "DID_REVOKED",
+    "KEY_ROTATED",
+    "GUARDIANS_SET",
+    "RECOVERY_APPROVED",
+    "DID_RECOVERED",
+    "ROLE_ASSIGNED",
+    "ROLE_REVOKED",
+    "ROLE_MOVED",
+    "ADMIN_TRANSFER_STARTED",
+    "ADMIN_TRANSFER_CANCELED",
+    "ADMIN_TRANSFERRED",
+    "CREDENTIAL_MINTED",
+    "ASSET_MINTED",
+    "TRANSFER_REQUESTED",
+    "TRANSFER_CANCELED",
+    "TRANSFER_APPROVED",
+    "TOKEN_REVOKED",
+    "PLATFORM_PAUSED",
+    "PLATFORM_UNPAUSED"
+  ].map((name, i) => [name, i])
+);
 
 /**
  * The exact deployment that scripts/deploy.js produces, with no extra roles or DIDs
@@ -43,4 +58,4 @@ async function seededPlatform() {
   return ctx;
 }
 
-module.exports = { deployedPlatform, seededPlatform, Role, AuditAction };
+module.exports = { deployedPlatform, seededPlatform, Role, TokenType, AuditAction };
