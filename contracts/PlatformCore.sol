@@ -24,7 +24,8 @@ contract PlatformCore {
         ASSET_MINTED,
         ASSET_ALLOCATED,
         ASSET_TRANSFERRED,
-        ASSET_REVOKED
+        ASSET_REVOKED,
+        ROLE_MOVED
     }
 
     event AuditEntry(
@@ -147,6 +148,27 @@ contract PlatformCore {
             type(uint256).max,
             did,
             "Role revoked"
+        );
+    }
+
+    /**
+     * @dev After a DID's key is rotated or recovered, moves the role held by the old
+     *      (retired) controller to the DID's current controller. Anyone may call it, since
+     *      the destination is fixed by DIDRegistry; normally the new controller does.
+     */
+    function reclaimRole(address oldController) external {
+        address identity = didRegistry.retiredFrom(oldController);
+        require(identity != address(0), "PlatformCore: not a retired controller");
+        address newController = didRegistry.controllerOf(identity);
+        RBACManager.Role role = rbacManager.getRoleInfo(oldController).role;
+        rbacManager.moveRole(oldController, newController);
+        _audit(
+            AuditAction.ROLE_MOVED,
+            msg.sender,
+            newController,
+            type(uint256).max,
+            didRegistry.getDIDDocument(newController).did,
+            string(abi.encodePacked(rbacManager.roleName(role), " moved from retired key"))
         );
     }
 

@@ -39,7 +39,8 @@ export const ROLE_BADGE = { 0: 'badge-admin', 1: 'badge-manager', 2: 'badge-audi
 export const AUDIT_ACTION = [
   'DID Registered', 'DID Updated', 'DID Revoked',
   'Role Assigned', 'Role Revoked',
-  'Asset Minted', 'Asset Allocated', 'Asset Transferred', 'Asset Revoked'
+  'Asset Minted', 'Asset Allocated', 'Asset Transferred', 'Asset Revoked',
+  'Role Moved'
 ]
 
 export function shortenAddress(addr) {

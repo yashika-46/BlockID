@@ -221,6 +221,19 @@
   {
     "inputs": [
       {
+        "internalType": "address",
+        "name": "oldController",
+        "type": "address"
+      }
+    ],
+    "name": "reclaimRole",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "string",
         "name": "publicKey",
         "type": "string"

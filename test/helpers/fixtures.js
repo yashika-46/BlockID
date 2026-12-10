@@ -11,7 +11,8 @@ const AuditAction = {
   ASSET_MINTED: 5,
   ASSET_ALLOCATED: 6,
   ASSET_TRANSFERRED: 7,
-  ASSET_REVOKED: 8
+  ASSET_REVOKED: 8,
+  ROLE_MOVED: 9
 };
 
 /**
