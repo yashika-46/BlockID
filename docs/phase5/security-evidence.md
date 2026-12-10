@@ -186,7 +186,7 @@ Ranking by real impact rather than by tool flag count [P21] gives a very differe
 ## What could not be done here
 
 - **No Sepolia run in Phase 5.** The demos and the gas table use a local Hardhat chain, because this phase was built without a funded Sepolia key. The gas units are the same on Sepolia for the same call and state (within a few hundred gas where a DID string, which names the network, is stored). To repeat a demo on Sepolia, the races in A1 and A6 depend on the public mempool and are not guaranteed to order the same way.
-- **The GitHub Actions workflow has not run yet.** It is new in this phase and runs on the first push. Mythril there runs only on `main`, weekly and on demand, to save free CI minutes on a private repository.
+- **The GitHub Actions workflow has not run yet.** It is new in this phase and first runs on this branch's pull request. Mythril there runs only on `main`, weekly and on demand, because it takes about 10 minutes per contract.
 - **Mythril's budget was limited** (2 transactions, 600 seconds per contract, see above). It ran with all five contracts in parallel on a 4-core machine, so each got less CPU than a dedicated run would.
 - **Echidna was not run.** Foundry covers the same kind of property testing, as the architecture specifies.
 - **The `.sh` scripts need a Unix shell.** On Windows, use Git Bash or WSL; all the `npx hardhat` commands work in Command Prompt.
