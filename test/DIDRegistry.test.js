@@ -1,14 +1,15 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
+// Writes go through a stand-in for PlatformCore; see helpers/viaCore.js.
+const { deployRegistry } = require("./helpers/viaCore");
 
 describe("DIDRegistry", function () {
   let registry, owner, other;
 
   beforeEach(async function () {
     [owner, other] = await ethers.getSigners();
-    const DIDRegistry = await ethers.getContractFactory("DIDRegistry");
-    registry = await DIDRegistry.deploy();
+    registry = await deployRegistry();
   });
 
   it("registers a DID for an address", async function () {
@@ -50,7 +51,7 @@ describe("DIDRegistry", function () {
 describe("DIDRegistry: network-qualified DIDs (F14)", function () {
   it("names DIDs did:ethr:<hex chain id>:<address> on a non-mainnet, non-Sepolia chain", async function () {
     const [owner] = await ethers.getSigners();
-    const registry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
+    const registry = await deployRegistry();
     await registry.registerDID("0xkey", "");
     expect(await registry.didPrefix()).to.equal("did:ethr:0x7a69:");
     expect((await registry.getDIDDocument(owner.address)).did).to.equal(
@@ -64,7 +65,7 @@ describe("DIDRegistry: key rotation", function () {
 
   beforeEach(async function () {
     [owner, newKey, other] = await ethers.getSigners();
-    registry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
+    registry = await deployRegistry();
     await registry.registerDID("0xoldkey", "https://svc");
   });
 
@@ -130,7 +131,7 @@ describe("DIDRegistry: 2-of-3 guardian recovery", function () {
 
   beforeEach(async function () {
     [user, g1, g2, g3, newWallet, attacker] = await ethers.getSigners();
-    registry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
+    registry = await deployRegistry();
     await registry.connect(user).registerDID("0xuserkey", "");
     await registry.connect(user).setGuardians([g1.address, g2.address, g3.address]);
   });

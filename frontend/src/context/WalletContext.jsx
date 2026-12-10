@@ -51,9 +51,22 @@ export function WalletProvider({ children }) {
 
   useEffect(() => {
     if (!window.ethereum) return
-    const handleAccounts = (accounts) => {
-      if (accounts.length === 0) disconnect()
-      else setAccount(accounts[0])
+    // Rebuild the provider and signer on an account switch, so the next transaction is
+    // signed by the new account and not the previous one (F10).
+    const handleAccounts = async (accounts) => {
+      if (accounts.length === 0) {
+        disconnect()
+        return
+      }
+      try {
+        const prov = new ethers.BrowserProvider(window.ethereum)
+        const sign = await prov.getSigner(accounts[0])
+        setProvider(prov)
+        setSigner(sign)
+        setAccount(await sign.getAddress())
+      } catch {
+        disconnect()
+      }
     }
     const handleChain = (id) => setChainId(parseInt(id, 16))
     window.ethereum.on('accountsChanged', handleAccounts)

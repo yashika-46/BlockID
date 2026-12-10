@@ -3,11 +3,22 @@ import { useWallet } from '../context/WalletContext'
 import { getContract, getAddresses, AUDIT_ACTION, shortenAddress, formatTs } from '../utils/contracts'
 import Layout from '../components/Layout'
 
-const ACTION_ICON = ['🪪', '✏️', '❌', '🛡️', '🚫', '🖼️', '📌', '🔄', '⛔']
+// Indexed by PlatformCore.AuditAction (see AUDIT_ACTION in utils/contracts.js).
+const ACTION_ICON = [
+  '🪪', '✏️', '❌', '🔑', '👥', '🙋', '♻️',
+  '🛡️', '🚫', '↪️',
+  '⏳', '↩️', '👑',
+  '🎓', '🖼️',
+  '📨', '✖️', '🔄', '⛔',
+  '⏸️', '▶️'
+]
 const ACTION_COLOR = [
-  'border-brand-700', 'border-blue-700', 'border-red-700',
-  'border-green-700', 'border-orange-700', 'border-purple-700',
-  'border-indigo-700', 'border-cyan-700', 'border-red-900'
+  'border-brand-700', 'border-blue-700', 'border-red-700', 'border-cyan-700', 'border-cyan-700', 'border-cyan-700', 'border-cyan-700',
+  'border-green-700', 'border-orange-700', 'border-green-700',
+  'border-yellow-700', 'border-yellow-700', 'border-yellow-700',
+  'border-purple-700', 'border-purple-700',
+  'border-indigo-700', 'border-indigo-700', 'border-indigo-700', 'border-red-900',
+  'border-red-700', 'border-green-700'
 ]
 
 const MAX_UINT256 = BigInt('115792089237316195423570985008687907853269984665640564039457584007913129639935')

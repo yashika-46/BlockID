@@ -36,12 +36,20 @@ export const ROLE = { ADMIN: 0, MANAGER: 1, AUDITOR: 2, USER: 3, NONE: 4 }
 export const ROLE_NAME = { 0: 'ADMIN', 1: 'MANAGER', 2: 'AUDITOR', 3: 'USER', 4: 'NONE' }
 export const ROLE_BADGE = { 0: 'badge-admin', 1: 'badge-manager', 2: 'badge-auditor', 3: 'badge-user', 4: 'badge-none' }
 
+// Must match PlatformCore.AuditAction, in order.
 export const AUDIT_ACTION = [
   'DID Registered', 'DID Updated', 'DID Revoked',
-  'Role Assigned', 'Role Revoked',
-  'Asset Minted', 'Asset Allocated', 'Asset Transferred', 'Asset Revoked',
-  'Role Moved'
+  'Key Rotated', 'Guardians Set', 'Recovery Approved', 'DID Recovered',
+  'Role Assigned', 'Role Revoked', 'Role Moved',
+  'Admin Handover Started', 'Admin Handover Canceled', 'Admin Transferred',
+  'Credential Minted', 'Asset Minted',
+  'Transfer Requested', 'Transfer Canceled', 'Transfer Approved', 'Token Revoked',
+  'Platform Paused', 'Platform Unpaused'
 ]
+
+// AssetNFT.TokenType
+export const TOKEN_TYPE = { CREDENTIAL: 0, ASSET: 1 }
+export const TOKEN_TYPE_NAME = { 0: 'Credential', 1: 'Asset' }
 
 export function shortenAddress(addr) {
   if (!addr) return ''

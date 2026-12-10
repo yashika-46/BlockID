@@ -6,9 +6,10 @@
  *   STEP=accept npx hardhat run scripts/phase2/handover-admin.js --network sepolia
  *   STEP=status npx hardhat run scripts/phase2/handover-admin.js --network sepolia
  *
- * begin  : the deployer calls RBACManager.beginAdminTransfer(SAFE_ADDRESS).
+ * begin  : the deployer calls PlatformCore.beginAdminTransfer(SAFE_ADDRESS).
  * accept : the Safe (2 owner signatures from SAFE_SIGNER_KEYS) registers its DID through
- *          PlatformCore if needed, then calls RBACManager.acceptAdminTransfer().
+ *          PlatformCore if needed, then calls PlatformCore.acceptAdminTransfer().
+ * Both steps go through PlatformCore (Phase 1), so each writes an AuditEntry.
  * On a local network, STEP=accept skips the wait by advancing time.
  */
 const hre = require("hardhat");
@@ -32,7 +33,7 @@ async function main() {
   const safeAddress = await safe.getAddress();
 
   if (step === "begin") {
-    const tx = await rbacManager.connect(deployer).beginAdminTransfer(safeAddress);
+    const tx = await platformCore.connect(deployer).beginAdminTransfer(safeAddress);
     await tx.wait();
     console.log("Admin transfer started:", explorer(hre, tx.hash));
   } else if (step === "accept") {
@@ -51,8 +52,8 @@ async function main() {
       const r = await execSafeTransaction(safe, { to: await platformCore.getAddress(), data }, signers, deployer);
       console.log("Safe registered its DID:", explorer(hre, r.hash));
     }
-    const data = rbacManager.interface.encodeFunctionData("acceptAdminTransfer");
-    const r = await execSafeTransaction(safe, { to: await rbacManager.getAddress(), data }, signers, deployer);
+    const data = platformCore.interface.encodeFunctionData("acceptAdminTransfer");
+    const r = await execSafeTransaction(safe, { to: await platformCore.getAddress(), data }, signers, deployer);
     console.log("Safe accepted the admin role:", explorer(hre, r.hash));
   } else if (step !== "status") {
     throw new Error(`Unknown STEP "${step}". Use begin, accept or status.`);

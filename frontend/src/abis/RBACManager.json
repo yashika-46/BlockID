@@ -90,11 +90,11 @@
       {
         "indexed": true,
         "internalType": "address",
-        "name": "orchestrator",
+        "name": "core",
         "type": "address"
       }
     ],
-    "name": "OrchestratorSet",
+    "name": "CoreSet",
     "type": "event"
   },
   {
@@ -209,9 +209,21 @@
     "type": "event"
   },
   {
-    "inputs": [],
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
     "name": "acceptAdminTransfer",
-    "outputs": [],
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "previous",
+        "type": "address"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "function"
   },
@@ -245,6 +257,11 @@
     "inputs": [
       {
         "internalType": "address",
+        "name": "actor",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
         "name": "subject",
         "type": "address"
       },
@@ -260,20 +277,12 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "authorizedOrchestrator",
-    "outputs": [
+    "inputs": [
       {
         "internalType": "address",
-        "name": "",
+        "name": "caller",
         "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
+      },
       {
         "internalType": "address",
         "name": "newAdmin",
@@ -286,10 +295,53 @@
     "type": "function"
   },
   {
-    "inputs": [],
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "actor",
+        "type": "address"
+      },
+      {
+        "internalType": "enum RBACManager.Role",
+        "name": "role",
+        "type": "uint8"
+      }
+    ],
+    "name": "canManageRole",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
     "name": "cancelAdminTransfer",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "core",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -373,6 +425,68 @@
         "internalType": "struct RBACManager.RoleInfo",
         "name": "",
         "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "enum RBACManager.Role",
+        "name": "role",
+        "type": "uint8"
+      }
+    ],
+    "name": "getRoleMemberCount",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "enum RBACManager.Role",
+        "name": "role",
+        "type": "uint8"
+      }
+    ],
+    "name": "getRoleMembers",
+    "outputs": [
+      {
+        "internalType": "address[]",
+        "name": "",
+        "type": "address[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "subject",
+        "type": "address"
+      },
+      {
+        "internalType": "enum RBACManager.Role",
+        "name": "role",
+        "type": "uint8"
+      }
+    ],
+    "name": "hasActiveRole",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
       }
     ],
     "stateMutability": "view",
@@ -469,6 +583,11 @@
     "inputs": [
       {
         "internalType": "address",
+        "name": "actor",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
         "name": "subject",
         "type": "address"
       }
@@ -501,11 +620,11 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "orchestrator",
+        "name": "core_",
         "type": "address"
       }
     ],
-    "name": "setOrchestrator",
+    "name": "setCore",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"

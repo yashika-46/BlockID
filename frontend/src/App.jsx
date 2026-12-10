@@ -24,7 +24,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/identity" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN]}><Identity /></RoleGate>
+              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]}><Identity /></RoleGate>
             } />
             <Route path="/assets" element={
               <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><Assets /></RoleGate>
@@ -33,7 +33,7 @@ export default function App() {
               <RoleGate allowedRoles={[ROLE.USER, ROLE.AUDITOR, ROLE.MANAGER]}><MyAssets /></RoleGate>
             } />
             <Route path="/access-control" element={
-              <RoleGate allowedRoles={[ROLE.ADMIN]}><AccessControl /></RoleGate>
+              <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><AccessControl /></RoleGate>
             } />
             <Route path="/audit" element={
               <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.AUDITOR]}><Audit /></RoleGate>

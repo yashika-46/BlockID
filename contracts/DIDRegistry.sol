@@ -19,6 +19,10 @@ pragma solidity ^0.8.28;
  *      by retired controllers).
  *
  *      All address-based lookups (hasDID, getDIDDocument) are by *controller* address.
+ *
+ *      Every state-changing function is onlyCore: PlatformCore is the single entry point,
+ *      it passes in the real caller, and it writes one AuditEntry per action. A direct call
+ *      from any other address reverts, so nothing can change a DID without an audit entry.
  */
 contract DIDRegistry {
     struct DIDDocument {
@@ -53,14 +57,16 @@ contract DIDRegistry {
     /// @dev keccak(identity, round, newController) => number of approvals
     mapping(bytes32 => uint256) private _recoveryApprovals;
 
+    /// @dev The deployer; its only power is the one-time setCore call.
     address public owner;
-    address public registrar;
+    /// @dev PlatformCore, the only address allowed to change state.
+    address public core;
     string private _didPrefix;
 
     event DIDRegistered(address indexed owner, string did, uint256 timestamp);
     event DIDUpdated(address indexed owner, string did, uint256 timestamp);
     event DIDRevoked(address indexed owner, string did, uint256 timestamp);
-    event RegistrarSet(address indexed registrar);
+    event CoreSet(address indexed core);
     event KeyRotated(
         address indexed identity,
         address indexed oldController,
@@ -84,18 +90,13 @@ contract DIDRegistry {
         uint256 timestamp
     );
 
-    modifier onlyDIDOwner() {
-        require(_isActiveController(msg.sender), "DIDRegistry: no active DID");
+    modifier onlyCore() {
+        require(core != address(0) && msg.sender == core, "DIDRegistry: caller is not PlatformCore");
         _;
     }
 
-    modifier onlyOwner() {
-        require(msg.sender == owner, "DIDRegistry: caller is not owner");
-        _;
-    }
-
-    modifier onlyRegistrar() {
-        require(msg.sender == registrar, "DIDRegistry: caller is not registrar");
+    modifier onlyDIDOwner(address caller) {
+        require(_isActiveController(caller), "DIDRegistry: no active DID");
         _;
     }
 
@@ -104,40 +105,27 @@ contract DIDRegistry {
         _didPrefix = _prefixForChain(block.chainid);
     }
 
-    /// @dev One-time authorization of PlatformCore so an Admin can onboard users.
-    function setRegistrar(address _registrar) external onlyOwner {
-        require(registrar == address(0), "DIDRegistry: registrar already set");
-        require(_registrar != address(0), "DIDRegistry: zero registrar");
-        registrar = _registrar;
-        emit RegistrarSet(_registrar);
+    /// @dev One-time wiring of PlatformCore, done by the deploy script right after deploy.
+    function setCore(address core_) external {
+        require(msg.sender == owner, "DIDRegistry: caller is not owner");
+        require(core == address(0), "DIDRegistry: core already set");
+        require(core_ != address(0), "DIDRegistry: zero core");
+        core = core_;
+        emit CoreSet(core_);
     }
 
     // ---------------------------------------------------------------------
     // Registration and document updates
     // ---------------------------------------------------------------------
 
+    /// @dev Registers a DID named after `subject`. PlatformCore decides who may do this
+    ///      (the subject itself, or an admin or manager onboarding them).
     function registerDID(
-        string calldata publicKey,
-        string calldata serviceEndpoint
-    ) external {
-        _register(msg.sender, publicKey, serviceEndpoint);
-    }
-
-    /// @dev Registers a DID on behalf of another address. Only the registrar may call this.
-    function registerDIDFor(
         address subject,
         string calldata publicKey,
         string calldata serviceEndpoint
-    ) external onlyRegistrar {
+    ) external onlyCore {
         require(subject != address(0), "DIDRegistry: zero subject");
-        _register(subject, publicKey, serviceEndpoint);
-    }
-
-    function _register(
-        address subject,
-        string calldata publicKey,
-        string calldata serviceEndpoint
-    ) internal {
         require(!_isActiveController(subject), "DIDRegistry: DID already registered");
         require(_retiredFrom[subject] == address(0), "DIDRegistry: address is retired");
         require(_identityOf[subject] == address(0), "DIDRegistry: address controls a revoked DID");
@@ -164,21 +152,24 @@ contract DIDRegistry {
         emit DIDRegistered(subject, did, block.timestamp);
     }
 
+    /// @dev `caller` updates the document of the DID it controls.
     function updateDID(
+        address caller,
         string calldata publicKey,
         string calldata serviceEndpoint
-    ) external onlyDIDOwner {
+    ) external onlyCore onlyDIDOwner(caller) {
         require(bytes(publicKey).length > 0, "DIDRegistry: empty public key");
-        DIDDocument storage doc = _documents[_identityOf[msg.sender]];
+        DIDDocument storage doc = _documents[_identityOf[caller]];
         doc.publicKey = publicKey;
         doc.serviceEndpoint = serviceEndpoint;
         doc.updatedAt = block.timestamp;
 
-        emit DIDUpdated(msg.sender, doc.did, block.timestamp);
+        emit DIDUpdated(caller, doc.did, block.timestamp);
     }
 
-    function revokeDID() external onlyDIDOwner {
-        address identity = _identityOf[msg.sender];
+    /// @dev `caller` revokes the DID it controls. Permanent.
+    function revokeDID(address caller) external onlyCore onlyDIDOwner(caller) {
+        address identity = _identityOf[caller];
         DIDDocument storage doc = _documents[identity];
         string memory did = doc.did;
         doc.active = false;
@@ -187,7 +178,7 @@ contract DIDRegistry {
         // A revoked DID cannot be recovered, so drop any pending recovery.
         _recoveryRound[identity]++;
 
-        emit DIDRevoked(msg.sender, did, block.timestamp);
+        emit DIDRevoked(caller, did, block.timestamp);
     }
 
     // ---------------------------------------------------------------------
@@ -198,16 +189,17 @@ contract DIDRegistry {
      * @dev The current controller moves control of its DID to `newController` and records
      *      the new key. The old controller address is retired permanently.
      */
-    function rotateKey(address newController, string calldata newPublicKey)
+    function rotateKey(address caller, address newController, string calldata newPublicKey)
         external
-        onlyDIDOwner
+        onlyCore
+        onlyDIDOwner(caller)
     {
         require(bytes(newPublicKey).length > 0, "DIDRegistry: empty public key");
-        address identity = _identityOf[msg.sender];
+        address identity = _identityOf[caller];
         _moveControl(identity, newController);
         _documents[identity].publicKey = newPublicKey;
 
-        emit KeyRotated(identity, msg.sender, newController, _documents[identity].did, block.timestamp);
+        emit KeyRotated(identity, caller, newController, _documents[identity].did, block.timestamp);
     }
 
     // ---------------------------------------------------------------------
@@ -218,13 +210,17 @@ contract DIDRegistry {
      * @dev Sets exactly three distinct guardians for the caller's DID. Replacing the
      *      guardians cancels any recovery that is in progress.
      */
-    function setGuardians(address[] calldata guardians) external onlyDIDOwner {
+    function setGuardians(address caller, address[] calldata guardians)
+        external
+        onlyCore
+        onlyDIDOwner(caller)
+    {
         require(guardians.length == GUARDIAN_COUNT, "DIDRegistry: need exactly 3 guardians");
-        address identity = _identityOf[msg.sender];
+        address identity = _identityOf[caller];
         for (uint256 i = 0; i < guardians.length; i++) {
             address g = guardians[i];
             require(g != address(0), "DIDRegistry: zero guardian");
-            require(g != msg.sender, "DIDRegistry: controller cannot be a guardian");
+            require(g != caller, "DIDRegistry: controller cannot be a guardian");
             for (uint256 j = 0; j < i; j++) {
                 require(guardians[j] != g, "DIDRegistry: duplicate guardian");
             }
@@ -239,25 +235,32 @@ contract DIDRegistry {
      * @dev A guardian of `identity` approves moving control to `newController`. When
      *      RECOVERY_THRESHOLD guardians have approved the same new controller in the
      *      current round, control moves immediately and the old controller is retired.
+     *      Returns whether this approval executed the recovery.
      */
-    function approveRecovery(address identity, address newController) external {
+    function approveRecovery(address guardian, address identity, address newController)
+        external
+        onlyCore
+        returns (bool recovered)
+    {
         DIDDocument storage doc = _documents[identity];
         require(doc.active, "DIDRegistry: DID not active");
-        require(_isGuardian(identity, msg.sender), "DIDRegistry: caller is not a guardian");
+        require(_isGuardian(identity, guardian), "DIDRegistry: caller is not a guardian");
 
         bytes32 key = recoveryKey(identity, newController);
-        require(!_recoveryApproved[key][msg.sender], "DIDRegistry: already approved");
-        _recoveryApproved[key][msg.sender] = true;
+        require(!_recoveryApproved[key][guardian], "DIDRegistry: already approved");
+        _recoveryApproved[key][guardian] = true;
         uint256 approvals = ++_recoveryApprovals[key];
 
-        emit RecoveryApproved(identity, msg.sender, newController, approvals, block.timestamp);
+        emit RecoveryApproved(identity, guardian, newController, approvals, block.timestamp);
 
         if (approvals >= RECOVERY_THRESHOLD) {
             address oldController = doc.controller;
             _moveControl(identity, newController);
             _recoveryRound[identity]++;
             emit DIDRecovered(identity, oldController, newController, doc.did, block.timestamp);
+            return true;
         }
+        return false;
     }
 
     // ---------------------------------------------------------------------

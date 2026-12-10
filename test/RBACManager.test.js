@@ -2,16 +2,15 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
 const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
+// Writes go through a stand-in for PlatformCore; see helpers/viaCore.js.
+const { deployRoles } = require("./helpers/viaCore");
 
 describe("RBACManager", function () {
   let didRegistry, rbac, admin, manager, user;
 
   beforeEach(async function () {
     [admin, manager, user] = await ethers.getSigners();
-    const DIDRegistry = await ethers.getContractFactory("DIDRegistry");
-    didRegistry = await DIDRegistry.deploy();
-    const RBACManager = await ethers.getContractFactory("RBACManager");
-    rbac = await RBACManager.deploy(await didRegistry.getAddress(), 3600);
+    ({ didRegistry, rbac } = await deployRoles(3600));
 
     await didRegistry.connect(manager).registerDID("0xmanagerkey", "");
     await didRegistry.connect(user).registerDID("0xuserkey", "");
@@ -34,7 +33,7 @@ describe("RBACManager", function () {
   it("non-admin cannot assign roles", async function () {
     await expect(
       rbac.connect(user).assignRole(manager.address, 1)
-    ).to.be.revertedWith("RBACManager: caller is not an admin");
+    ).to.be.revertedWith("RBACManager: caller cannot grant this role");
   });
 
   it("reverts assigning role to address without DID", async function () {
@@ -57,11 +56,7 @@ describe("RBACManager: single admin and two-step delayed handover (F7)", functio
 
   beforeEach(async function () {
     [admin, manager, newAdmin, other] = await ethers.getSigners();
-    didRegistry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
-    rbac = await (await ethers.getContractFactory("RBACManager")).deploy(
-      await didRegistry.getAddress(),
-      DELAY
-    );
+    ({ didRegistry, rbac } = await deployRoles(DELAY));
     await didRegistry.connect(manager).registerDID("0xm", "");
     await didRegistry.connect(newAdmin).registerDID("0xn", "");
     await rbac.assignRole(manager.address, 1);
@@ -122,7 +117,7 @@ describe("RBACManager: single admin and two-step delayed handover (F7)", functio
     expect(await rbac.getRole(admin.address)).to.equal(4);
     expect(await rbac.pendingAdmin()).to.equal(ethers.ZeroAddress);
     await expect(rbac.connect(admin).assignRole(other.address, 3)).to.be.revertedWith(
-      "RBACManager: caller is not an admin"
+      "RBACManager: caller cannot grant this role"
     );
   });
 
@@ -163,10 +158,18 @@ describe("RBACManager: single admin and two-step delayed handover (F7)", functio
     );
   });
 
-  it("PlatformCore (the orchestrator) cannot start an admin transfer", async function () {
-    await rbac.setOrchestrator(other.address);
+  it("PlatformCore cannot start an admin transfer for a caller who is not the admin", async function () {
     await expect(rbac.connect(other).beginAdminTransfer(other.address)).to.be.revertedWith(
       "RBACManager: caller is not the admin"
+    );
+  });
+
+  it("nobody, not even the admin, can call the handover functions directly", async function () {
+    await expect(rbac.raw.connect(admin).beginAdminTransfer(admin.address, newAdmin.address)).to.be.revertedWith(
+      "RBACManager: caller is not PlatformCore"
+    );
+    await expect(rbac.raw.connect(newAdmin).acceptAdminTransfer(newAdmin.address)).to.be.revertedWith(
+      "RBACManager: caller is not PlatformCore"
     );
   });
 });
@@ -176,12 +179,7 @@ describe("RBACManager: roles of rotated or recovered keys", function () {
 
   beforeEach(async function () {
     [admin, manager, newKey, orchestrator] = await ethers.getSigners();
-    didRegistry = await (await ethers.getContractFactory("DIDRegistry")).deploy();
-    rbac = await (await ethers.getContractFactory("RBACManager")).deploy(
-      await didRegistry.getAddress(),
-      3600
-    );
-    await rbac.setOrchestrator(orchestrator.address);
+    ({ didRegistry, rbac } = await deployRoles(3600));
     await didRegistry.connect(manager).registerDID("0xm", "");
     await rbac.assignRole(manager.address, 1);
   });
@@ -217,10 +215,10 @@ describe("RBACManager: roles of rotated or recovered keys", function () {
     );
   });
 
-  it("only the orchestrator can call moveRole", async function () {
+  it("only PlatformCore can call moveRole", async function () {
     await didRegistry.connect(manager).rotateKey(newKey.address, "0xnew");
-    await expect(rbac.connect(admin).moveRole(manager.address, newKey.address)).to.be.revertedWith(
-      "RBACManager: caller is not the orchestrator"
+    await expect(rbac.raw.connect(admin).moveRole(manager.address, newKey.address)).to.be.revertedWith(
+      "RBACManager: caller is not PlatformCore"
     );
   });
 

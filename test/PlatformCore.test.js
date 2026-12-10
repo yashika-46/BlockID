@@ -1,12 +1,27 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
-const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
+const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 const { deployedPlatform, seededPlatform, Role, AuditAction } = require("./helpers/fixtures");
+const { prepareMetadata } = require("../scripts/lib/metadata");
 
 const NO_TOKEN = ethers.MaxUint256;
 // Hardhat's chain ID is 31337 (0x7a69); did:ethr names non-mainnet chains by hex chain ID.
 const didOf = (addr) => `did:ethr:0x7a69:${addr.toLowerCase()}`;
+const meta = (name, tokenType = "ASSET") => prepareMetadata({ name, tokenType });
+
+/** Seeded platform plus an auditor, a credential (id 0) and an asset (id 1) owned by `user`. */
+async function withTokens() {
+  const ctx = await seededPlatform();
+  const { platformCore, admin, manager, user, outsider } = ctx;
+  await platformCore.connect(outsider).registerIdentity("0xauditor", "");
+  await platformCore.connect(admin).assignRole(outsider.address, Role.AUDITOR);
+  const c = meta("Clearance", "CREDENTIAL");
+  const a = meta("Laptop");
+  await platformCore.connect(manager).mintCredential(user.address, c.cid, c.contentHash);
+  await platformCore.connect(manager).mintAsset(user.address, a.cid, a.contentHash);
+  return { ...ctx, auditor: outsider, credentialId: 0n, assetId: 1n };
+}
 
 describe("PlatformCore", function () {
   describe("deployment wiring", function () {
@@ -18,256 +33,450 @@ describe("PlatformCore", function () {
       expect(await didRegistry.hasDID(coreAddr)).to.be.false;
     });
 
-    it("points the registrar and both orchestrators at PlatformCore", async function () {
-      const { platformCore, didRegistry, rbacManager, assetNFT } = await loadFixture(deployedPlatform);
+    it("sets PlatformCore as core on all three base contracts, and it cannot be changed", async function () {
+      const { platformCore, didRegistry, rbacManager, assetNFT, admin } = await loadFixture(deployedPlatform);
       const coreAddr = await platformCore.getAddress();
-      expect(await didRegistry.registrar()).to.equal(coreAddr);
-      expect(await rbacManager.authorizedOrchestrator()).to.equal(coreAddr);
-      expect(await assetNFT.authorizedOrchestrator()).to.equal(coreAddr);
+      expect(await didRegistry.core()).to.equal(coreAddr);
+      expect(await rbacManager.core()).to.equal(coreAddr);
+      expect(await assetNFT.core()).to.equal(coreAddr);
+      await expect(didRegistry.connect(admin).setCore(admin.address)).to.be.revertedWith("DIDRegistry: core already set");
+      await expect(rbacManager.connect(admin).setCore(admin.address)).to.be.revertedWith("RBACManager: core already set");
+      await expect(assetNFT.connect(admin).setCore(admin.address)).to.be.revertedWith("AssetNFT: core already set");
     });
   });
 
-  describe("registerIdentity (self-registration)", function () {
-    it("creates the DID for the caller, not for PlatformCore", async function () {
+  describe("identity", function () {
+    it("registerIdentity creates the DID for the caller and writes DID_REGISTERED", async function () {
       const { platformCore, didRegistry, user } = await loadFixture(deployedPlatform);
-      await platformCore.connect(user).registerIdentity("0xuserkey", "https://user.example.com");
-
+      await expect(platformCore.connect(user).registerIdentity("0xuserkey", "https://user.example.com"))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.DID_REGISTERED, user.address, user.address, NO_TOKEN, didOf(user.address), "Identity registered", anyValue);
       const doc = await didRegistry.getDIDDocument(user.address);
       expect(doc.active).to.be.true;
-      expect(doc.did).to.equal(didOf(user.address));
       expect(doc.publicKey).to.equal("0xuserkey");
       expect(await didRegistry.hasDID(await platformCore.getAddress())).to.be.false;
     });
 
-    it("emits DID_REGISTERED with the caller as actor and subject", async function () {
-      const { platformCore, user } = await loadFixture(deployedPlatform);
-      await expect(platformCore.connect(user).registerIdentity("0xuserkey", ""))
-        .to.emit(platformCore, "AuditEntry")
-        .withArgs(
-          anyValue,
-          AuditAction.DID_REGISTERED,
-          user.address,
-          user.address,
-          NO_TOKEN,
-          didOf(user.address),
-          "Identity registered",
-          anyValue
-        );
+    it("reverts on a second registration or an empty key", async function () {
+      const { platformCore, user, other } = await loadFixture(deployedPlatform);
+      await platformCore.connect(user).registerIdentity("0xk", "");
+      await expect(platformCore.connect(user).registerIdentity("0xk2", "")).to.be.revertedWith(
+        "DIDRegistry: DID already registered"
+      );
+      await expect(platformCore.connect(other).registerIdentity("", "")).to.be.revertedWith(
+        "DIDRegistry: empty public key"
+      );
     });
 
-    it("lets several different users self-register", async function () {
-      const { platformCore, didRegistry, admin, manager, user, other } =
-        await loadFixture(deployedPlatform);
-      for (const signer of [admin, manager, user, other]) {
-        await platformCore.connect(signer).registerIdentity("0xkey", "");
-        expect(await didRegistry.hasDID(signer.address)).to.be.true;
+    it("updateIdentity changes the caller's document and writes DID_UPDATED (F4)", async function () {
+      const { platformCore, didRegistry, user } = await loadFixture(seededPlatform);
+      await expect(platformCore.connect(user).updateIdentity("0xnewkey", "https://new"))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.DID_UPDATED, user.address, user.address, NO_TOKEN, didOf(user.address), anyValue, anyValue);
+      expect((await didRegistry.getDIDDocument(user.address)).publicKey).to.equal("0xnewkey");
+    });
+
+    it("revokeIdentity revokes the caller's DID and writes DID_REVOKED (F4)", async function () {
+      const { platformCore, didRegistry, user } = await loadFixture(seededPlatform);
+      await expect(platformCore.connect(user).revokeIdentity())
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.DID_REVOKED, user.address, user.address, NO_TOKEN, didOf(user.address), "Identity revoked", anyValue);
+      expect(await didRegistry.hasDID(user.address)).to.be.false;
+    });
+
+    it("the admin cannot revoke its own DID, so the admin seat is never stranded", async function () {
+      const { platformCore, admin } = await loadFixture(seededPlatform);
+      await expect(platformCore.connect(admin).revokeIdentity()).to.be.revertedWith(
+        "PlatformCore: admin must hand over before revoking its DID"
+      );
+    });
+
+    it("an address with no DID cannot update or revoke", async function () {
+      const { platformCore, outsider } = await loadFixture(seededPlatform);
+      await expect(platformCore.connect(outsider).updateIdentity("0xk", "")).to.be.revertedWith("DIDRegistry: no active DID");
+      await expect(platformCore.connect(outsider).revokeIdentity()).to.be.revertedWith("DIDRegistry: no active DID");
+    });
+
+    it("key rotation and guardian changes go through PlatformCore with an audit entry", async function () {
+      const { platformCore, user } = await loadFixture(seededPlatform);
+      const [g1, g2, g3, newKey] = (await ethers.getSigners()).slice(12, 16);
+      await expect(platformCore.connect(user).setGuardians([g1.address, g2.address, g3.address]))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.GUARDIANS_SET, user.address, user.address, NO_TOKEN, didOf(user.address), anyValue, anyValue);
+      await expect(platformCore.connect(user).rotateKey(newKey.address, "0xnew"))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.KEY_ROTATED, user.address, newKey.address, NO_TOKEN, didOf(user.address), anyValue, anyValue);
+    });
+
+    it("guardian recovery writes RECOVERY_APPROVED, then DID_RECOVERED", async function () {
+      const { platformCore, user } = await loadFixture(seededPlatform);
+      const [g1, g2, g3, newKey] = (await ethers.getSigners()).slice(12, 16);
+      await platformCore.connect(user).setGuardians([g1.address, g2.address, g3.address]);
+      await expect(platformCore.connect(g1).approveRecovery(user.address, newKey.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.RECOVERY_APPROVED, g1.address, newKey.address, NO_TOKEN, didOf(user.address), anyValue, anyValue);
+      await expect(platformCore.connect(g2).approveRecovery(user.address, newKey.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.DID_RECOVERED, g2.address, newKey.address, NO_TOKEN, didOf(user.address), anyValue, anyValue);
+    });
+  });
+
+  describe("roles and the permission matrix", function () {
+    it("the admin grants and revokes Manager, Auditor and User", async function () {
+      const { platformCore, rbacManager, admin, outsider } = await loadFixture(seededPlatform);
+      await platformCore.connect(outsider).registerIdentity("0xk", "");
+      for (const role of [Role.MANAGER, Role.AUDITOR, Role.USER]) {
+        await platformCore.connect(admin).assignRole(outsider.address, role);
+        expect(await rbacManager.getRole(outsider.address)).to.equal(role);
+      }
+      await expect(platformCore.connect(admin).revokeRole(outsider.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ROLE_REVOKED, admin.address, outsider.address, NO_TOKEN, didOf(outsider.address), "USER revoked", anyValue);
+      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.NONE);
+    });
+
+    it("a manager grants and revokes User", async function () {
+      const { platformCore, rbacManager, manager, outsider } = await loadFixture(seededPlatform);
+      await platformCore.connect(outsider).registerIdentity("0xk", "");
+      await expect(platformCore.connect(manager).assignRole(outsider.address, Role.USER))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ROLE_ASSIGNED, manager.address, outsider.address, NO_TOKEN, didOf(outsider.address), "USER", anyValue);
+      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.USER);
+      await platformCore.connect(manager).revokeRole(outsider.address);
+      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.NONE);
+    });
+
+    it("a manager cannot grant Manager or Auditor", async function () {
+      const { platformCore, manager, outsider } = await loadFixture(seededPlatform);
+      await platformCore.connect(outsider).registerIdentity("0xk", "");
+      for (const role of [Role.MANAGER, Role.AUDITOR, Role.ADMIN]) {
+        await expect(platformCore.connect(manager).assignRole(outsider.address, role)).to.be.reverted;
+      }
+      await expect(platformCore.connect(manager).assignRole(outsider.address, Role.AUDITOR)).to.be.revertedWith(
+        "RBACManager: caller cannot grant this role"
+      );
+    });
+
+    it("a manager cannot demote or revoke another manager or an auditor", async function () {
+      const { platformCore, admin, manager, other, outsider } = await loadFixture(seededPlatform);
+      await platformCore.connect(admin).assignRole(other.address, Role.MANAGER);
+      await platformCore.connect(outsider).registerIdentity("0xk", "");
+      await platformCore.connect(admin).assignRole(outsider.address, Role.AUDITOR);
+      await expect(platformCore.connect(manager).assignRole(other.address, Role.USER)).to.be.revertedWith(
+        "RBACManager: caller cannot change this account's role"
+      );
+      await expect(platformCore.connect(manager).revokeRole(other.address)).to.be.revertedWith(
+        "RBACManager: caller cannot revoke this role"
+      );
+      await expect(platformCore.connect(manager).revokeRole(outsider.address)).to.be.revertedWith(
+        "RBACManager: caller cannot revoke this role"
+      );
+      await expect(platformCore.connect(manager).assignRole(manager.address, Role.USER)).to.be.revertedWith(
+        "RBACManager: caller cannot change this account's role"
+      );
+    });
+
+    it("users and auditors cannot grant anything", async function () {
+      const { platformCore, admin, user, other, outsider } = await loadFixture(seededPlatform);
+      await platformCore.connect(outsider).registerIdentity("0xk", "");
+      await platformCore.connect(admin).assignRole(outsider.address, Role.AUDITOR);
+      await expect(platformCore.connect(user).assignRole(other.address, Role.USER)).to.be.revertedWith(
+        "RBACManager: caller cannot grant this role"
+      );
+      await expect(platformCore.connect(outsider).revokeRole(user.address)).to.be.revertedWith(
+        "RBACManager: caller cannot revoke this role"
+      );
+    });
+
+    it("onboardUser registers and assigns in one transaction, for admin or manager", async function () {
+      const { platformCore, didRegistry, rbacManager, manager, outsider } = await loadFixture(seededPlatform);
+      const tx = platformCore.connect(manager).onboardUser(outsider.address, Role.USER, "0xnewkey", "");
+      await expect(tx)
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.DID_REGISTERED, manager.address, outsider.address, NO_TOKEN, didOf(outsider.address), anyValue, anyValue);
+      await expect(tx)
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ROLE_ASSIGNED, manager.address, outsider.address, NO_TOKEN, didOf(outsider.address), "USER", anyValue);
+      expect(await didRegistry.hasDID(outsider.address)).to.be.true;
+      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.USER);
+    });
+
+    it("onboardUser refuses a role the caller cannot grant", async function () {
+      const { platformCore, manager, user, outsider } = await loadFixture(seededPlatform);
+      await expect(
+        platformCore.connect(manager).onboardUser(outsider.address, Role.MANAGER, "0xk", "")
+      ).to.be.revertedWith("PlatformCore: caller cannot grant this role");
+      await expect(
+        platformCore.connect(user).onboardUser(outsider.address, Role.USER, "0xk", "")
+      ).to.be.revertedWith("PlatformCore: caller cannot grant this role");
+    });
+
+    it("getRoleMembers lists the holders of each role", async function () {
+      const { rbacManager, admin, manager, user, other } = await loadFixture(seededPlatform);
+      expect(await rbacManager.getRoleMembers(Role.ADMIN)).to.deep.equal([admin.address]);
+      expect(await rbacManager.getRoleMembers(Role.MANAGER)).to.deep.equal([manager.address]);
+      expect([...(await rbacManager.getRoleMembers(Role.USER))]).to.have.members([user.address, other.address]);
+    });
+  });
+
+  describe("revoking a DID switches its role off (F8)", function () {
+    it("hasActiveRole and getRole drop to NONE as soon as the DID is revoked", async function () {
+      const { platformCore, rbacManager, manager } = await loadFixture(seededPlatform);
+      expect(await rbacManager.hasActiveRole(manager.address, Role.MANAGER)).to.be.true;
+      await platformCore.connect(manager).revokeIdentity();
+      expect(await rbacManager.hasActiveRole(manager.address, Role.MANAGER)).to.be.false;
+      expect(await rbacManager.getRole(manager.address)).to.equal(Role.NONE);
+    });
+
+    it("a manager whose DID is revoked can no longer mint or grant", async function () {
+      const { platformCore, manager, user } = await loadFixture(seededPlatform);
+      await platformCore.connect(manager).revokeIdentity();
+      const m = meta("x");
+      await expect(platformCore.connect(manager).mintAsset(user.address, m.cid, m.contentHash)).to.be.revertedWith(
+        "PlatformCore: caller is not ADMIN or MANAGER"
+      );
+    });
+
+    it("a revoked DID cannot receive tokens", async function () {
+      const { platformCore, manager, user } = await loadFixture(seededPlatform);
+      await platformCore.connect(user).revokeIdentity();
+      const m = meta("x");
+      await expect(platformCore.connect(manager).mintAsset(user.address, m.cid, m.contentHash)).to.be.revertedWith(
+        "PlatformCore: recipient must have a DID"
+      );
+    });
+  });
+
+  describe("minting", function () {
+    it("a manager mints a credential and an asset, one audit entry each", async function () {
+      const { platformCore, assetNFT, manager, user } = await loadFixture(seededPlatform);
+      const c = meta("Clearance", "CREDENTIAL");
+      await expect(platformCore.connect(manager).mintCredential(user.address, c.cid, c.contentHash))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.CREDENTIAL_MINTED, manager.address, user.address, 0, didOf(user.address), c.cid, anyValue);
+      const a = meta("Laptop");
+      await expect(platformCore.connect(manager).mintAsset(user.address, a.cid, a.contentHash))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ASSET_MINTED, manager.address, user.address, 1, didOf(user.address), a.cid, anyValue);
+      expect(await assetNFT.balanceOf(user.address)).to.equal(2);
+    });
+
+    it("the admin can mint", async function () {
+      const { platformCore, assetNFT, admin, user } = await loadFixture(seededPlatform);
+      const m = meta("x");
+      await platformCore.connect(admin).mintAsset(user.address, m.cid, m.contentHash);
+      expect(await assetNFT.ownerOf(0)).to.equal(user.address);
+    });
+
+    it("users and auditors cannot mint", async function () {
+      const { platformCore, user, auditor } = await loadFixture(withTokens);
+      const m = meta("x");
+      for (const signer of [user, auditor]) {
+        await expect(platformCore.connect(signer).mintCredential(user.address, m.cid, m.contentHash)).to.be.revertedWith(
+          "PlatformCore: caller is not ADMIN or MANAGER"
+        );
       }
     });
 
-    it("reverts when the caller already has a DID", async function () {
-      const { platformCore, user } = await loadFixture(deployedPlatform);
-      await platformCore.connect(user).registerIdentity("0xuserkey", "");
-      await expect(
-        platformCore.connect(user).registerIdentity("0xuserkey2", "")
-      ).to.be.revertedWith("DIDRegistry: DID already registered");
-    });
-
-    it("reverts on an empty public key", async function () {
-      const { platformCore, user } = await loadFixture(deployedPlatform);
-      await expect(
-        platformCore.connect(user).registerIdentity("", "")
-      ).to.be.revertedWith("DIDRegistry: empty public key");
-    });
-
-    it("registerDIDFor cannot be called directly by anyone but PlatformCore", async function () {
-      const { didRegistry, admin, user } = await loadFixture(deployedPlatform);
-      await expect(
-        didRegistry.connect(admin).registerDIDFor(user.address, "0xkey", "")
-      ).to.be.revertedWith("DIDRegistry: caller is not registrar");
-    });
-  });
-
-  describe("onboarding and roles", function () {
-    it("admin can onboard a brand-new user with a DID and role in one tx", async function () {
-      const { platformCore, didRegistry, rbacManager, admin, outsider } =
-        await loadFixture(seededPlatform);
-      await expect(
-        platformCore.connect(admin).onboardUser(outsider.address, Role.USER, "0xnewkey", "https://new.example.com")
-      ).to.emit(platformCore, "AuditEntry");
-      expect(await didRegistry.hasDID(outsider.address)).to.be.true;
-      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.USER);
-      expect((await didRegistry.getDIDDocument(outsider.address)).did).to.equal(didOf(outsider.address));
-    });
-
-    it("non-admin cannot onboard a user", async function () {
-      const { platformCore, user, outsider } = await loadFixture(seededPlatform);
-      await expect(
-        platformCore.connect(user).onboardUser(outsider.address, Role.USER, "0xnewkey", "")
-      ).to.be.revertedWith("PlatformCore: caller is not ADMIN");
-    });
-
-    it("admin can assign a role to a self-registered user", async function () {
-      const { platformCore, rbacManager, admin, outsider } = await loadFixture(seededPlatform);
-      await platformCore.connect(outsider).registerIdentity("0xkey", "");
-      await platformCore.connect(admin).assignRole(outsider.address, Role.AUDITOR);
-      expect(await rbacManager.getRole(outsider.address)).to.equal(Role.AUDITOR);
-    });
-
-    it("non-admin cannot assign roles", async function () {
-      const { platformCore, manager, user } = await loadFixture(seededPlatform);
-      await expect(
-        platformCore.connect(manager).assignRole(user.address, Role.ADMIN)
-      ).to.be.revertedWith("PlatformCore: caller is not ADMIN");
-    });
-  });
-
-  describe("mintAndAllocateAsset", function () {
-    it("admin can mint and allocate an asset", async function () {
-      const { platformCore, assetNFT, admin, user } = await loadFixture(seededPlatform);
-      await platformCore.connect(admin).mintAndAllocateAsset(user.address, "Demo", "D", "Certificate", "ipfs://demo");
-      expect(await assetNFT.balanceOf(user.address)).to.equal(1);
-      expect((await assetNFT.getAssetMetadata(0)).ownerDID).to.equal(didOf(user.address));
-    });
-
-    it("manager can mint and allocate an asset", async function () {
-      const { platformCore, assetNFT, manager, user } = await loadFixture(seededPlatform);
-      await platformCore.connect(manager).mintAndAllocateAsset(user.address, "Demo", "D", "License", "ipfs://demo");
-      expect(await assetNFT.balanceOf(user.address)).to.equal(1);
-    });
-
-    it("emits ASSET_MINTED and ASSET_ALLOCATED", async function () {
-      const { platformCore, admin, user } = await loadFixture(seededPlatform);
-      const tx = platformCore.connect(admin).mintAndAllocateAsset(user.address, "Audit", "D", "T", "ipfs://a");
-      await expect(tx)
-        .to.emit(platformCore, "AuditEntry")
-        .withArgs(anyValue, AuditAction.ASSET_MINTED, admin.address, user.address, 0, didOf(user.address), "Audit", anyValue);
-      await expect(tx)
-        .to.emit(platformCore, "AuditEntry")
-        .withArgs(anyValue, AuditAction.ASSET_ALLOCATED, admin.address, user.address, 0, didOf(user.address), anyValue, anyValue);
-    });
-
-    it("user cannot mint", async function () {
-      const { platformCore, user } = await loadFixture(seededPlatform);
-      await expect(
-        platformCore.connect(user).mintAndAllocateAsset(user.address, "Bad", "D", "T", "ipfs://bad")
-      ).to.be.revertedWith("PlatformCore: caller is not ADMIN or MANAGER");
-    });
-
-    it("requires the recipient to have a DID", async function () {
-      const { platformCore, admin, outsider } = await loadFixture(seededPlatform);
-      await expect(
-        platformCore.connect(admin).mintAndAllocateAsset(outsider.address, "Bad", "D", "T", "ipfs://bad")
-      ).to.be.revertedWith("PlatformCore: recipient must have a DID");
-    });
-  });
-
-  describe("transferAsset", function () {
-    async function withMintedToken() {
-      const ctx = await seededPlatform();
-      await ctx.platformCore
-        .connect(ctx.admin)
-        .mintAndAllocateAsset(ctx.user.address, "Transferable", "D", "Document", "ipfs://t");
-      return { ...ctx, tokenId: 0n };
-    }
-
-    it("token owner can transfer through PlatformCore", async function () {
-      const { platformCore, assetNFT, user, other, tokenId } = await loadFixture(withMintedToken);
-      await platformCore.connect(user).transferAsset(tokenId, other.address);
-      expect(await assetNFT.ownerOf(tokenId)).to.equal(other.address);
-      expect((await assetNFT.getAssetMetadata(tokenId)).ownerDID).to.equal(didOf(other.address));
-    });
-
-    it("emits ASSET_TRANSFERRED with the real caller as actor", async function () {
-      const { platformCore, assetNFT, user, other, tokenId } = await loadFixture(withMintedToken);
-      const tx = platformCore.connect(user).transferAsset(tokenId, other.address);
-      await expect(tx)
-        .to.emit(platformCore, "AuditEntry")
-        .withArgs(anyValue, AuditAction.ASSET_TRANSFERRED, user.address, other.address, tokenId, didOf(other.address), "Ownership transferred", anyValue);
-      await expect(tx)
-        .to.emit(assetNFT, "OwnershipTransferred")
-        .withArgs(tokenId, user.address, other.address, didOf(other.address), anyValue);
-    });
-
-    it("admin can transfer someone else's token through PlatformCore", async function () {
-      const { platformCore, assetNFT, admin, other, tokenId } = await loadFixture(withMintedToken);
-      await platformCore.connect(admin).transferAsset(tokenId, other.address);
-      expect(await assetNFT.ownerOf(tokenId)).to.equal(other.address);
-    });
-
-    it("a non-owner, non-admin cannot transfer someone else's token", async function () {
-      const { platformCore, assetNFT, user, other, tokenId } = await loadFixture(withMintedToken);
-      await expect(
-        platformCore.connect(other).transferAsset(tokenId, other.address)
-      ).to.be.revertedWith("AssetNFT: not token owner or admin");
-      expect(await assetNFT.ownerOf(tokenId)).to.equal(user.address);
-    });
-
-    it("a manager cannot transfer someone else's token", async function () {
-      const { platformCore, manager, tokenId } = await loadFixture(withMintedToken);
-      await expect(
-        platformCore.connect(manager).transferAsset(tokenId, manager.address)
-      ).to.be.revertedWith("AssetNFT: not token owner or admin");
-    });
-
-    it("an address with no role or DID cannot transfer someone else's token", async function () {
-      const { platformCore, outsider, other, tokenId } = await loadFixture(withMintedToken);
-      await expect(
-        platformCore.connect(outsider).transferAsset(tokenId, other.address)
-      ).to.be.revertedWith("AssetNFT: not token owner or admin");
-    });
-
-    it("requires the recipient to have a DID", async function () {
-      const { platformCore, user, outsider, tokenId } = await loadFixture(withMintedToken);
-      await expect(
-        platformCore.connect(user).transferAsset(tokenId, outsider.address)
-      ).to.be.revertedWith("PlatformCore: recipient must have a DID");
-    });
-
-    it("cannot transfer a revoked token", async function () {
-      const { platformCore, admin, user, other, tokenId } = await loadFixture(withMintedToken);
-      await platformCore.connect(admin).revokeAsset(tokenId);
-      await expect(
-        platformCore.connect(user).transferAsset(tokenId, other.address)
-      ).to.be.revertedWith("AssetNFT: token is revoked");
-    });
-
-    it("reverts for a token that does not exist", async function () {
-      const { platformCore, assetNFT, user, other } = await loadFixture(withMintedToken);
-      await expect(platformCore.connect(user).transferAsset(99, other.address))
-        .to.be.revertedWithCustomError(assetNFT, "ERC721NonexistentToken")
-        .withArgs(99);
-    });
-
-    it("AssetNFT.transferAssetFor rejects callers other than PlatformCore", async function () {
-      const { assetNFT, admin, user, other, tokenId } = await loadFixture(withMintedToken);
-      // Even the owner or an admin cannot use the orchestrator-only entry point directly,
-      // otherwise anyone could pass a forged operator address.
-      await expect(
-        assetNFT.connect(user).transferAssetFor(user.address, tokenId, other.address, didOf(other.address))
-      ).to.be.revertedWith("AssetNFT: caller is not orchestrator");
-      await expect(
-        assetNFT.connect(other).transferAssetFor(user.address, tokenId, other.address, didOf(other.address))
-      ).to.be.revertedWith("AssetNFT: caller is not orchestrator");
-      await expect(
-        assetNFT.connect(admin).transferAssetFor(admin.address, tokenId, other.address, didOf(other.address))
-      ).to.be.revertedWith("AssetNFT: caller is not orchestrator");
-    });
-  });
-
-  describe("revokeAsset", function () {
-    it("admin can revoke through PlatformCore", async function () {
-      const { platformCore, assetNFT, admin, user } = await loadFixture(seededPlatform);
-      await platformCore.connect(admin).mintAndAllocateAsset(user.address, "R", "D", "T", "ipfs://r");
-      await expect(platformCore.connect(admin).revokeAsset(0)).to.emit(platformCore, "AuditEntry");
-      expect((await assetNFT.getAssetMetadata(0)).revoked).to.be.true;
-    });
-
-    it("non-admin cannot revoke", async function () {
-      const { platformCore, admin, manager, user } = await loadFixture(seededPlatform);
-      await platformCore.connect(admin).mintAndAllocateAsset(user.address, "R", "D", "T", "ipfs://r");
-      await expect(platformCore.connect(manager).revokeAsset(0)).to.be.revertedWith(
-        "PlatformCore: caller is not ADMIN"
+    it("the recipient must have a DID", async function () {
+      const { platformCore, manager, outsider } = await loadFixture(seededPlatform);
+      const m = meta("x");
+      await expect(platformCore.connect(manager).mintAsset(outsider.address, m.cid, m.contentHash)).to.be.revertedWith(
+        "PlatformCore: recipient must have a DID"
       );
+    });
+
+    it("ownerDIDOf reads the owner's DID live", async function () {
+      const { platformCore, user, assetId } = await loadFixture(withTokens);
+      expect(await platformCore.ownerDIDOf(assetId)).to.equal(didOf(user.address));
+    });
+  });
+
+  describe("asset transfer with manager approval (workflow 4)", function () {
+    it("owner requests, manager approves, token moves; one audit entry per step", async function () {
+      const { platformCore, assetNFT, manager, user, other, assetId } = await loadFixture(withTokens);
+      await expect(platformCore.connect(user).requestTransfer(assetId, other.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.TRANSFER_REQUESTED, user.address, other.address, assetId, didOf(other.address), anyValue, anyValue);
+      expect(await assetNFT.pendingTransfer(assetId)).to.equal(other.address);
+      expect(await assetNFT.ownerOf(assetId)).to.equal(user.address);
+
+      const tx = platformCore.connect(manager).approveTransfer(assetId);
+      await expect(tx)
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.TRANSFER_APPROVED, manager.address, other.address, assetId, didOf(other.address), anyValue, anyValue);
+      await expect(tx).to.emit(assetNFT, "Transfer").withArgs(user.address, other.address, assetId);
+      expect(await assetNFT.ownerOf(assetId)).to.equal(other.address);
+      expect(await assetNFT.pendingTransfer(assetId)).to.equal(ethers.ZeroAddress);
+      expect(await platformCore.ownerDIDOf(assetId)).to.equal(didOf(other.address));
+    });
+
+    it("a credential can never be requested for transfer (soulbound)", async function () {
+      const { platformCore, user, other, credentialId } = await loadFixture(withTokens);
+      await expect(platformCore.connect(user).requestTransfer(credentialId, other.address)).to.be.revertedWith(
+        "AssetNFT: credentials are soulbound"
+      );
+    });
+
+    it("only the owner can request or cancel", async function () {
+      const { platformCore, manager, user, other, assetId } = await loadFixture(withTokens);
+      await expect(platformCore.connect(other).requestTransfer(assetId, other.address)).to.be.revertedWith(
+        "AssetNFT: caller is not the token owner"
+      );
+      await expect(platformCore.connect(manager).requestTransfer(assetId, manager.address)).to.be.revertedWith(
+        "AssetNFT: caller is not the token owner"
+      );
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      await expect(platformCore.connect(other).cancelTransfer(assetId)).to.be.revertedWith(
+        "AssetNFT: caller is not the token owner"
+      );
+    });
+
+    it("the recipient must have a DID, at request and at approval", async function () {
+      const { platformCore, manager, user, other, assetId } = await loadFixture(withTokens);
+      const [noDid] = (await ethers.getSigners()).slice(10, 11);
+      await expect(platformCore.connect(user).requestTransfer(assetId, noDid.address)).to.be.revertedWith(
+        "PlatformCore: recipient must have a DID"
+      );
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      await platformCore.connect(other).revokeIdentity();
+      await expect(platformCore.connect(manager).approveTransfer(assetId)).to.be.revertedWith(
+        "PlatformCore: recipient must have a DID"
+      );
+    });
+
+    it("users and auditors cannot approve; nobody approves their own request", async function () {
+      const { platformCore, manager, user, other, auditor, assetId } = await loadFixture(withTokens);
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      for (const signer of [user, other, auditor]) {
+        await expect(platformCore.connect(signer).approveTransfer(assetId)).to.be.revertedWith(
+          "PlatformCore: caller is not ADMIN or MANAGER"
+        );
+      }
+      // A manager who owns an asset cannot approve its own transfer.
+      const m = meta("Manager's asset");
+      await platformCore.connect(manager).mintAsset(manager.address, m.cid, m.contentHash);
+      await platformCore.connect(manager).requestTransfer(2, user.address);
+      await expect(platformCore.connect(manager).approveTransfer(2)).to.be.revertedWith(
+        "PlatformCore: cannot approve own transfer"
+      );
+    });
+
+    it("approve without a request reverts; a canceled request cannot be approved", async function () {
+      const { platformCore, manager, user, other, assetId } = await loadFixture(withTokens);
+      await expect(platformCore.connect(manager).approveTransfer(assetId)).to.be.revertedWith(
+        "PlatformCore: no pending transfer"
+      );
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      await expect(platformCore.connect(user).cancelTransfer(assetId))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.TRANSFER_CANCELED, user.address, other.address, assetId, anyValue, anyValue, anyValue);
+      await expect(platformCore.connect(manager).approveTransfer(assetId)).to.be.revertedWith(
+        "PlatformCore: no pending transfer"
+      );
+    });
+
+    it("a revoked asset cannot be requested, and revoking clears a pending request", async function () {
+      const { platformCore, assetNFT, manager, user, other, assetId } = await loadFixture(withTokens);
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      await platformCore.connect(manager).revokeToken(assetId);
+      expect(await assetNFT.pendingTransfer(assetId)).to.equal(ethers.ZeroAddress);
+      await expect(platformCore.connect(manager).approveTransfer(assetId)).to.be.revertedWith(
+        "PlatformCore: no pending transfer"
+      );
+      await expect(platformCore.connect(user).requestTransfer(assetId, other.address)).to.be.revertedWith(
+        "AssetNFT: token is revoked"
+      );
+    });
+  });
+
+  describe("revokeToken", function () {
+    it("a manager revokes; the token is flagged, not burned", async function () {
+      const { platformCore, assetNFT, manager, user, credentialId } = await loadFixture(withTokens);
+      await expect(platformCore.connect(manager).revokeToken(credentialId))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.TOKEN_REVOKED, manager.address, user.address, credentialId, didOf(user.address), "Token revoked", anyValue);
+      expect(await assetNFT.isRevoked(credentialId)).to.be.true;
+      expect(await assetNFT.ownerOf(credentialId)).to.equal(user.address);
+      await expect(platformCore.connect(manager).revokeToken(credentialId)).to.be.revertedWith("AssetNFT: already revoked");
+    });
+
+    it("users and auditors cannot revoke", async function () {
+      const { platformCore, user, auditor, assetId } = await loadFixture(withTokens);
+      for (const signer of [user, auditor]) {
+        await expect(platformCore.connect(signer).revokeToken(assetId)).to.be.revertedWith(
+          "PlatformCore: caller is not ADMIN or MANAGER"
+        );
+      }
+    });
+  });
+
+  describe("pause", function () {
+    it("only the admin can pause and unpause, each with an audit entry", async function () {
+      const { platformCore, admin, manager } = await loadFixture(withTokens);
+      await expect(platformCore.connect(manager).pause()).to.be.revertedWith("PlatformCore: caller is not ADMIN");
+      await expect(platformCore.connect(admin).pause())
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.PLATFORM_PAUSED, admin.address, admin.address, NO_TOKEN, anyValue, anyValue, anyValue);
+      expect(await platformCore.paused()).to.be.true;
+      await expect(platformCore.connect(manager).unpause()).to.be.revertedWith("PlatformCore: caller is not ADMIN");
+      await expect(platformCore.connect(admin).unpause())
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.PLATFORM_UNPAUSED, admin.address, admin.address, NO_TOKEN, anyValue, anyValue, anyValue);
+    });
+
+    it("while paused, registration, roles, minting, transfers and revocation all stop", async function () {
+      const { platformCore, admin, manager, user, other, outsider, assetId } = await loadFixture(withTokens);
+      await platformCore.connect(user).requestTransfer(assetId, other.address);
+      await platformCore.connect(admin).pause();
+      const m = meta("x");
+      const calls = [
+        () => platformCore.connect(outsider).registerIdentity("0xk", ""),
+        () => platformCore.connect(user).updateIdentity("0xk", ""),
+        () => platformCore.connect(user).revokeIdentity(),
+        () => platformCore.connect(admin).assignRole(user.address, Role.AUDITOR),
+        () => platformCore.connect(admin).revokeRole(user.address),
+        () => platformCore.connect(admin).onboardUser(outsider.address, Role.USER, "0xk", ""),
+        () => platformCore.connect(manager).mintCredential(user.address, m.cid, m.contentHash),
+        () => platformCore.connect(manager).mintAsset(user.address, m.cid, m.contentHash),
+        () => platformCore.connect(manager).approveTransfer(assetId),
+        () => platformCore.connect(user).cancelTransfer(assetId),
+        () => platformCore.connect(manager).revokeToken(assetId)
+      ];
+      for (const call of calls) {
+        await expect(call()).to.be.revertedWithCustomError(platformCore, "EnforcedPause");
+      }
+    });
+
+    it("key rotation and the admin handover still work while paused", async function () {
+      const { platformCore, rbacManager, admin, user, other } = await loadFixture(withTokens);
+      const [newKey] = (await ethers.getSigners()).slice(15, 16);
+      await platformCore.connect(admin).pause();
+      await platformCore.connect(user).rotateKey(newKey.address, "0xnew");
+      await platformCore.connect(admin).beginAdminTransfer(other.address);
+      await time.increase(await rbacManager.adminTransferDelay());
+      await platformCore.connect(other).acceptAdminTransfer();
+      expect(await rbacManager.admin()).to.equal(other.address);
+      // The new admin can unpause.
+      await platformCore.connect(other).unpause();
+      expect(await platformCore.paused()).to.be.false;
+    });
+  });
+
+  describe("admin handover through the facade", function () {
+    it("each step writes an audit entry", async function () {
+      const { platformCore, rbacManager, admin, other } = await loadFixture(seededPlatform);
+      await expect(platformCore.connect(admin).beginAdminTransfer(other.address))
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ADMIN_TRANSFER_STARTED, admin.address, other.address, NO_TOKEN, anyValue, anyValue, anyValue);
+      await expect(platformCore.connect(admin).cancelAdminTransfer())
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ADMIN_TRANSFER_CANCELED, admin.address, other.address, NO_TOKEN, anyValue, anyValue, anyValue);
+      await platformCore.connect(admin).beginAdminTransfer(other.address);
+      await time.increase(await rbacManager.adminTransferDelay());
+      await expect(platformCore.connect(other).acceptAdminTransfer())
+        .to.emit(platformCore, "AuditEntry")
+        .withArgs(anyValue, AuditAction.ADMIN_TRANSFERRED, other.address, other.address, NO_TOKEN, didOf(other.address), `Admin seat taken over from ${admin.address.toLowerCase()}`, anyValue);
     });
   });
 });

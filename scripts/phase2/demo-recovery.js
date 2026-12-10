@@ -40,10 +40,10 @@ async function main() {
   const did = (await didRegistry.getDIDDocument(user.address)).did;
   console.log("   DID:", did);
 
-  log("3. user sets 3 guardians", await (await didRegistry.connect(user).setGuardians([g1.address, g2.address, g3.address])).wait());
+  log("3. user sets 3 guardians", await (await platformCore.connect(user).setGuardians([g1.address, g2.address, g3.address])).wait());
   console.log("   ... the user loses their key ...");
-  log("4. guardian 1 approves recovery", await (await didRegistry.connect(g1).approveRecovery(user.address, newWallet.address)).wait());
-  log("5. guardian 2 approves (executes)", await (await didRegistry.connect(g2).approveRecovery(user.address, newWallet.address)).wait());
+  log("4. guardian 1 approves recovery", await (await platformCore.connect(g1).approveRecovery(user.address, newWallet.address)).wait());
+  log("5. guardian 2 approves (executes)", await (await platformCore.connect(g2).approveRecovery(user.address, newWallet.address)).wait());
   console.log("   old key role now:", await rbacManager.roleName(await rbacManager.getRole(user.address)));
   log("6. new wallet reclaims role", await (await platformCore.connect(newWallet).reclaimRole(user.address)).wait());
 
