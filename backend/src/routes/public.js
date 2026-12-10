@@ -1,11 +1,19 @@
 /**
- * Public verifier API: no login. Given a token ID, returns its type, owner DID, revoked
- * status, metadata (checked against the on-chain hash) and full history.
+ * Public verifier API: no login.
+ *  - GET  /tokens/:id              a token's type, owner DID, revoked status, metadata
+ *                                  (checked against the on-chain hash) and full history.
+ *  - POST /credentials/verify      checks a W3C Verifiable Credential someone presents:
+ *                                  format, EIP-712 signature, anchored hash, issuer and
+ *                                  holder DIDs, revocation and validity period.
+ *  - GET  /credentials/:hash       status of a credential by its hash (no claims), with
+ *                                  its audit history.
  * Live state comes from the chain; history comes from the indexer.
  */
 const express = require("express");
 const { ethers } = require("ethers");
 const { loadMetadata } = require("./metadata");
+const { verifyCredential } = require("../vc");
+const { AUDIT_ACTIONS } = require("../chain");
 
 const TOKEN_TYPE = ["CREDENTIAL", "ASSET"];
 
@@ -85,6 +93,62 @@ module.exports = function publicRoutes({ db, chain, indexer, config }) {
           txHash: row.tx_hash,
           confirmed: row.confirmed
         })),
+        indexer: await indexer.status()
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  const vcHistory = async (hash) => {
+    const { rows } = await db.query(
+      `SELECT * FROM audit_entries WHERE details = $1 AND action IN ($2, $3)
+       ORDER BY block_number ASC, log_index ASC`,
+      [hash, AUDIT_ACTIONS.indexOf("VC_ANCHORED"), AUDIT_ACTIONS.indexOf("VC_REVOKED")]
+    );
+    return rows.map((row) => ({
+      action: row.action_name,
+      actor: ethers.getAddress(row.actor),
+      subject: ethers.getAddress(row.subject),
+      did: row.did,
+      timestamp: Number(row.ts),
+      blockNumber: Number(row.block_number),
+      txHash: row.tx_hash,
+      confirmed: row.confirmed
+    }));
+  };
+
+  r.post("/credentials/verify", async (req, res, next) => {
+    try {
+      const credential = req.body?.credential;
+      if (!credential || typeof credential !== "object") {
+        return res.status(400).json({ error: "send { credential: <the VC JSON> }" });
+      }
+      const result = await verifyCredential(credential, { chain, now: await chain.now() });
+      const history = result.credentialHash ? await vcHistory(result.credentialHash) : [];
+      res.json({ ...result, history, indexer: await indexer.status() });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  r.get("/credentials/:hash", async (req, res, next) => {
+    try {
+      const hash = String(req.params.hash).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(hash)) return res.status(400).json({ error: "credential hash must be 0x and 64 hex digits" });
+      const rec = await chain.credentialRegistry.getRecord(hash);
+      if (rec.anchoredAt === 0n) return res.status(404).json({ error: "no credential with this hash was issued here" });
+      const prefix = await chain.didRegistry.didPrefix();
+      res.json({
+        credentialHash: hash,
+        status: rec.revokedAt > 0n ? "revoked" : "anchored",
+        issuer: `${prefix}${rec.issuer.toLowerCase()}`,
+        issuerKey: rec.issuerKey,
+        subject: `${prefix}${rec.subject.toLowerCase()}`,
+        anchoredAt: Number(rec.anchoredAt),
+        revokedAt: Number(rec.revokedAt) || null,
+        revokedBy: rec.revokedAt > 0n ? rec.revokedBy : null,
+        history: await vcHistory(hash),
         indexer: await indexer.status()
       });
     } catch (e) {

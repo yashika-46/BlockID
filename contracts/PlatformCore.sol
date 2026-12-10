@@ -5,23 +5,26 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
 import "./DIDRegistry.sol";
 import "./RBACManager.sol";
 import "./AssetNFT.sol";
+import "./CredentialRegistry.sol";
 
 /**
  * @title PlatformCore
- * @dev The single entry point. DIDRegistry, RBACManager and AssetNFT accept state changes
- *      only from this contract (onlyCore), so every change to identities, roles and tokens
- *      goes through here and writes exactly one AuditEntry.
+ * @dev The single entry point. DIDRegistry, RBACManager, AssetNFT and CredentialRegistry
+ *      accept state changes only from this contract (onlyCore), so every change to
+ *      identities, roles, tokens and Verifiable Credentials goes through here and writes
+ *      exactly one AuditEntry.
  *
  *      Permission matrix (enforced here and in RBACManager):
  *        - anyone: register, update and revoke their own DID; manage their own key and
  *          guardians; approve a recovery they are a guardian for;
  *        - Admin: grant and revoke Manager, Auditor and User; pause and unpause;
  *        - Manager or Admin: grant and revoke User; mint credentials and assets; approve
- *          asset transfers; revoke tokens;
+ *          asset transfers; revoke tokens; anchor and revoke Verifiable Credentials;
  *        - token owner: request or cancel the transfer of an ASSET token;
  *        - nobody: transfer a CREDENTIAL token.
  *
- *      Pause stops onboarding, role changes, minting, transfers and token revocation. It does
+ *      Pause stops onboarding, role changes, minting, transfers, token revocation and
+ *      credential anchoring and revocation. It does
  *      not stop the admin handover, key rotation or guardian recovery, which are how the
  *      platform recovers from a compromised key, or unpause itself.
  */
@@ -29,6 +32,7 @@ contract PlatformCore is Pausable {
     DIDRegistry public immutable didRegistry;
     RBACManager public immutable rbacManager;
     AssetNFT public immutable assetNFT;
+    CredentialRegistry public immutable credentialRegistry;
 
     /// @dev tokenId used in AuditEntry when the action is not about a token.
     uint256 public constant NO_TOKEN = type(uint256).max;
@@ -54,7 +58,9 @@ contract PlatformCore is Pausable {
         TRANSFER_APPROVED,
         TOKEN_REVOKED,
         PLATFORM_PAUSED,
-        PLATFORM_UNPAUSED
+        PLATFORM_UNPAUSED,
+        VC_ANCHORED,
+        VC_REVOKED
     }
 
     event AuditEntry(
@@ -81,10 +87,11 @@ contract PlatformCore is Pausable {
         _;
     }
 
-    constructor(address _didRegistry, address _rbacManager, address _assetNFT) {
+    constructor(address _didRegistry, address _rbacManager, address _assetNFT, address _credentialRegistry) {
         didRegistry = DIDRegistry(_didRegistry);
         rbacManager = RBACManager(_rbacManager);
         assetNFT = AssetNFT(_assetNFT);
+        credentialRegistry = CredentialRegistry(_credentialRegistry);
     }
 
     // ---------------------------------------------------------------------
@@ -290,6 +297,46 @@ contract PlatformCore is Pausable {
     }
 
     // ---------------------------------------------------------------------
+    // Verifiable Credentials (Phase 4)
+    // ---------------------------------------------------------------------
+
+    /**
+     * @dev Anchors an issued W3C Verifiable Credential. `credentialHash` is keccak256 of the
+     *      credential's canonical JSON without its proof; `subject` is the holder's current
+     *      key. The caller is the issuer: it must be a Manager or the Admin with an active
+     *      DID, and its key must be the one that signed the credential's EIP-712 proof. The
+     *      AuditEntry carries the hash in `details`, so the trail links to the credential
+     *      without revealing any claim.
+     */
+    function anchorCredential(bytes32 credentialHash, address subject) external whenNotPaused onlyManager {
+        require(didRegistry.hasDID(msg.sender), "PlatformCore: issuer has no active DID");
+        require(didRegistry.hasDID(subject), "PlatformCore: subject must have a DID");
+        credentialRegistry.anchor(
+            credentialHash,
+            didRegistry.identityOf(msg.sender),
+            msg.sender,
+            didRegistry.identityOf(subject)
+        );
+        _audit(AuditAction.VC_ANCHORED, subject, NO_TOKEN, _bytes32ToHex(credentialHash));
+    }
+
+    /// @dev Revokes an anchored credential for good. Like revokeToken, any Manager or the
+    ///      Admin may do it, so a credential can be withdrawn even if its issuer has left.
+    function revokeCredential(bytes32 credentialHash) external whenNotPaused onlyManager {
+        CredentialRegistry.Record memory r = credentialRegistry.getRecord(credentialHash);
+        credentialRegistry.revoke(credentialHash, msg.sender);
+        address holder = didRegistry.controllerOf(r.subject);
+        _auditWithDid(
+            AuditAction.VC_REVOKED,
+            msg.sender,
+            holder,
+            NO_TOKEN,
+            didRegistry.getDIDDocument(holder).did,
+            _bytes32ToHex(credentialHash)
+        );
+    }
+
+    // ---------------------------------------------------------------------
     // Pause
     // ---------------------------------------------------------------------
 
@@ -357,12 +404,19 @@ contract PlatformCore is Pausable {
     }
 
     function _toHex(address account) internal pure returns (string memory) {
+        return _hex(abi.encodePacked(account));
+    }
+
+    function _bytes32ToHex(bytes32 value) internal pure returns (string memory) {
+        return _hex(abi.encodePacked(value));
+    }
+
+    function _hex(bytes memory data) internal pure returns (string memory) {
         bytes memory hexChars = "0123456789abcdef";
-        bytes20 data = bytes20(account);
-        bytes memory buffer = new bytes(42);
+        bytes memory buffer = new bytes(2 + data.length * 2);
         buffer[0] = "0";
         buffer[1] = "x";
-        for (uint256 i = 0; i < 20; i++) {
+        for (uint256 i = 0; i < data.length; i++) {
             buffer[2 + i * 2] = hexChars[uint8(data[i]) >> 4];
             buffer[3 + i * 2] = hexChars[uint8(data[i]) & 0x0f];
         }

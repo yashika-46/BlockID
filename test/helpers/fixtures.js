@@ -26,7 +26,9 @@ const AuditAction = Object.fromEntries(
     "TRANSFER_APPROVED",
     "TOKEN_REVOKED",
     "PLATFORM_PAUSED",
-    "PLATFORM_UNPAUSED"
+    "PLATFORM_UNPAUSED",
+    "VC_ANCHORED",
+    "VC_REVOKED"
   ].map((name, i) => [name, i])
 );
 

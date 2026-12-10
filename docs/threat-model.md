@@ -6,7 +6,7 @@ STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure
 
 ## System boundary and trust
 
-- **Trusted on-chain:** PlatformCore is the only writer of DIDRegistry, RBACManager and AssetNFT (`onlyCore`, set once at deploy by the deployer). The base contracts trust the caller address that PlatformCore passes in, and nothing else.
+- **Trusted on-chain:** PlatformCore is the only writer of DIDRegistry, RBACManager, AssetNFT and CredentialRegistry (`onlyCore`, set once at deploy by the deployer). The base contracts trust the caller address that PlatformCore passes in, and nothing else.
 - **Trusted keys:** the Admin seat (a Safe 2-of-3 after the Phase 2 handover), each Manager key, and each user's DID controller key.
 - **Untrusted:** every other address, the frontend, the browser, the RPC endpoint and off-chain metadata files.
 - **Out of scope until Phase 3:** the backend, SIWE login, the indexer and the encrypted vault, which do not exist yet.
@@ -69,6 +69,20 @@ STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure
 | I | Metadata is lost when it exists only in one browser. | Open: local demo keeps it in browser storage and `frontend/public/ipfs/`. Phase 3 pins it to IPFS under the same CID. | — |
 | D | Audit page fails on large block ranges (F12). | Reads from the deploy block; Phase 3 indexer. | `frontend/src/pages/Audit.jsx` |
 | E | Route gating hides pages but is not security. | All checks are on-chain; route gating is convenience only. Users with no role still cannot reach the Identity page (F13, Phase 3). | — |
+
+## CredentialRegistry and Verifiable Credentials (Phase 4)
+
+| | Threat | Control | Evidence |
+|---|---|---|---|
+| S | Someone issues a credential in a Manager's name. | Anchoring needs the MANAGER or ADMIN role, checked on-chain; the verifier requires the EIP-712 signer to equal the key that anchored the hash, and the issuer DID to match the anchoring identity. | `test/CredentialRegistry.test.js`, `test/backend/Credentials.test.js` |
+| T | A holder edits a claim (for example raises a clearance level). | The anchored value is the hash of the canonical document; any change gives a hash that was never anchored. | `test/backend/Credentials.test.js` "a changed claim" |
+| T | A signature is replayed onto another deployment or chain. | The EIP-712 domain binds chain ID and CredentialRegistry address; the verifier rejects any other domain. | `test/backend/Credentials.test.js` "another chain or registry" |
+| R | An issuer denies issuing or revoking. | `VC_ANCHORED` and `VC_REVOKED` audit entries with the actor; the registry keeps the issuer key. | `test/BypassGate.test.js` |
+| I | Claims leak on-chain or through the API. | Only the hash goes on-chain and into the audit entry; stored documents are encrypted per row; staff lists and the public status endpoint carry no claims. | `test/backend/Credentials.test.js` "encrypted", "summary" |
+| D | A revoked credential is brought back. | A hash can be anchored only once, revoked or not. | `test/CredentialRegistry.test.js` |
+| E | The backend issues on its own. | The backend holds no key and sends no transaction; the Manager signs and anchors from their wallet. | `backend/src/routes/credentials.js` |
+
+Open: a verifier must trust this deployment's registry address (published in `addresses.json`); the backend verifier is a convenience, and anyone can repeat the checks with the chain and any EIP-712 library.
 
 ## Open items carried to later phases
 

@@ -98,3 +98,34 @@ CREATE TABLE IF NOT EXISTS vault_access_log (
   action      TEXT NOT NULL,
   at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Phase 4: Verifiable Credentials issued through the backend. Only the hash is on-chain
+-- (CredentialRegistry). The document itself holds personal claims, so it is stored
+-- encrypted exactly like a vault record (per-row data key wrapped by the master key, bound
+-- to id and subject). Status (anchored, revoked) is never cached here: it is read live
+-- from the chain.
+--   id          credential hash (0x…), the value anchored on-chain
+--   subject     holder's DID identity address (stable across key rotation)
+--   created_by  issuer's key (the Manager or Admin who drafted and signed it)
+--   signed      false for a draft waiting for the issuer's EIP-712 signature
+CREATE TABLE IF NOT EXISTS vc_credentials (
+  id               TEXT PRIMARY KEY,
+  vc_id            TEXT NOT NULL,
+  subject          TEXT NOT NULL,
+  subject_did      TEXT NOT NULL,
+  issuer_did       TEXT NOT NULL,
+  credential_type  TEXT NOT NULL,
+  valid_from       TEXT NOT NULL,
+  valid_until      TEXT,
+  commitment       TEXT NOT NULL,
+  ciphertext       TEXT NOT NULL,
+  iv               TEXT NOT NULL,
+  auth_tag         TEXT NOT NULL,
+  wrapped_key      TEXT NOT NULL,
+  signed           BOOLEAN NOT NULL DEFAULT false,
+  created_by       TEXT NOT NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  signed_at        TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS vc_credentials_subject ON vc_credentials (subject);
+CREATE INDEX IF NOT EXISTS vc_credentials_created_by ON vc_credentials (created_by);

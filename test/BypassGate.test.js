@@ -33,12 +33,12 @@ function dummyArgs(fragment, addr) {
 }
 
 describe("Phase 1 gate: no bypass of PlatformCore", function () {
-  for (const name of ["didRegistry", "rbacManager", "assetNFT"]) {
+  for (const name of ["didRegistry", "rbacManager", "assetNFT", "credentialRegistry"]) {
     it(`every state-changing function of ${name} reverts when called directly`, async function () {
       const ctx = await loadFixture(seededPlatform);
       const contract = ctx[name];
       const fns = writeFunctions(contract);
-      expect(fns.length).to.be.greaterThan(2);
+      expect(fns.length).to.be.greaterThan(1);
 
       // The admin (deployer of every contract), a manager and a plain user all try.
       for (const signer of [ctx.admin, ctx.manager, ctx.user]) {
@@ -87,6 +87,9 @@ describe("Phase 1 gate: no bypass of PlatformCore", function () {
     await platformCore.connect(user).requestTransfer(1, other.address);
     await action("approveTransfer", platformCore.connect(manager).approveTransfer(1));
     await action("revokeToken", platformCore.connect(manager).revokeToken(0));
+    const vcHash = ethers.id("a verifiable credential");
+    await action("anchorCredential", platformCore.connect(manager).anchorCredential(vcHash, user.address));
+    await action("revokeCredential", platformCore.connect(manager).revokeCredential(vcHash));
     await action("pause", platformCore.connect(admin).pause());
     await action("unpause", platformCore.connect(admin).unpause());
     await action("setGuardians", platformCore.connect(user).setGuardians([g1.address, g2.address, g3.address]));

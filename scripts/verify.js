@@ -1,5 +1,5 @@
 /**
- * Publishes the source of all four contracts on Etherscan, using the record that
+ * Publishes the source of all five contracts on Etherscan, using the record that
  * scripts/deploy.js wrote to deployments/<network>.json.
  *
  *   npx hardhat run scripts/verify.js --network sepolia
@@ -20,7 +20,7 @@ async function main() {
   }
   const deployment = JSON.parse(fs.readFileSync(file, "utf8"));
 
-  for (const name of ["DIDRegistry", "RBACManager", "AssetNFT", "PlatformCore"]) {
+  for (const name of ["DIDRegistry", "RBACManager", "AssetNFT", "CredentialRegistry", "PlatformCore"]) {
     const address = deployment[name];
     console.log(`Verifying ${name} at ${address} ...`);
     try {

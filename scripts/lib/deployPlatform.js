@@ -1,9 +1,9 @@
 /**
- * Deploys and wires the four BlockID contracts. Shared by scripts/deploy.js and the
+ * Deploys and wires the five BlockID contracts. Shared by scripts/deploy.js and the
  * test fixture, so tests run against exactly the configuration that gets deployed.
  *
- * Wiring: PlatformCore is set once as `core` on DIDRegistry, RBACManager and AssetNFT.
- * Those three accept state changes only from it, so every action goes through
+ * Wiring: PlatformCore is set once as `core` on DIDRegistry, RBACManager, AssetNFT and
+ * CredentialRegistry. Those four accept state changes only from it, so every action goes through
  * PlatformCore and its AuditEntry trail. PlatformCore is NOT given any RBAC role or DID.
  */
 const DEFAULT_ADMIN_TRANSFER_DELAY = 60 * 60; // 1 hour
@@ -44,10 +44,16 @@ async function deployPlatform(
   const nftAddr = await assetNFT.getAddress();
   log("AssetNFT:", nftAddr);
 
+  const credentialRegistry = await (await ethers.getContractFactory("CredentialRegistry")).deploy();
+  await credentialRegistry.waitForDeployment();
+  const vcAddr = await credentialRegistry.getAddress();
+  log("CredentialRegistry:", vcAddr);
+
   const platformCore = await (await ethers.getContractFactory("PlatformCore")).deploy(
     didAddr,
     rbacAddr,
-    nftAddr
+    nftAddr,
+    vcAddr
   );
   await platformCore.waitForDeployment();
   const coreAddr = await platformCore.getAddress();
@@ -56,14 +62,16 @@ async function deployPlatform(
   await (await didRegistry.setCore(coreAddr)).wait();
   await (await rbacManager.setCore(coreAddr)).wait();
   await (await assetNFT.setCore(coreAddr)).wait();
-  log("PlatformCore set as the only writer of DIDRegistry, RBACManager and AssetNFT");
+  await (await credentialRegistry.setCore(coreAddr)).wait();
+  log("PlatformCore set as the only writer of DIDRegistry, RBACManager, AssetNFT and CredentialRegistry");
 
   // Fail loudly if the wiring did not land as expected (for example, if someone
   // front-ran a setter on a public network).
   const checks = [
     ["DIDRegistry.core", await didRegistry.core()],
     ["RBACManager.core", await rbacManager.core()],
-    ["AssetNFT.core", await assetNFT.core()]
+    ["AssetNFT.core", await assetNFT.core()],
+    ["CredentialRegistry.core", await credentialRegistry.core()]
   ];
   for (const [label, value] of checks) {
     if (value.toLowerCase() !== coreAddr.toLowerCase()) {
@@ -79,6 +87,7 @@ async function deployPlatform(
     didRegistry,
     rbacManager,
     assetNFT,
+    credentialRegistry,
     platformCore,
     deployBlock,
     adminTransferDelay,
@@ -86,7 +95,8 @@ async function deployPlatform(
       DIDRegistry: [],
       RBACManager: [didAddr, adminTransferDelay],
       AssetNFT: [],
-      PlatformCore: [didAddr, rbacAddr, nftAddr]
+      CredentialRegistry: [],
+      PlatformCore: [didAddr, rbacAddr, nftAddr, vcAddr]
     }
   };
 }

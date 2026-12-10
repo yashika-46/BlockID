@@ -40,6 +40,7 @@ function createApp({ db, chain, indexer, vault, config, log = console.error }) {
   app.use("/api/auth", require("./routes/auth")(deps));
   app.use("/api/audit", require("./routes/audit")(deps));
   app.use("/api/vault", require("./routes/vault")(deps));
+  app.use("/api/credentials", require("./routes/credentials")(deps));
   app.use("/api/metadata", metadata.api);
   app.use("/ipfs", metadata.ipfs);
   app.use("/api/public", require("./routes/public")(deps));

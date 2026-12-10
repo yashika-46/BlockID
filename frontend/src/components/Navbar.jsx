@@ -13,6 +13,7 @@ const NAV = [
   { to: '/my-assets', label: 'My Assets', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.USER, ROLE.AUDITOR] },
   { to: '/access-control', label: 'Access Control', roles: [ROLE.ADMIN, ROLE.MANAGER] },
   { to: '/audit', label: 'Audit Trail', roles: [ROLE.ADMIN, ROLE.AUDITOR] },
+  { to: '/credentials', label: 'Credentials', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER] },
   { to: '/vault', label: 'Vault', roles: [ROLE.ADMIN, ROLE.MANAGER, ROLE.USER] },
   { to: '/verify', label: 'Verify', roles: ALL },
   { to: '/profile', label: 'Profile', roles: ALL },

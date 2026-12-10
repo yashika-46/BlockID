@@ -22,7 +22,7 @@ async function closeBackends() {
 }
 
 async function deploymentOf(ctx) {
-  const names = ["DIDRegistry", "RBACManager", "AssetNFT", "PlatformCore"];
+  const names = ["DIDRegistry", "RBACManager", "AssetNFT", "CredentialRegistry", "PlatformCore"];
   const abis = {};
   for (const n of names) abis[n] = (await hre.artifacts.readArtifact(n)).abi;
   return {
@@ -30,6 +30,7 @@ async function deploymentOf(ctx) {
       DIDRegistry: await ctx.didRegistry.getAddress(),
       RBACManager: await ctx.rbacManager.getAddress(),
       AssetNFT: await ctx.assetNFT.getAddress(),
+      CredentialRegistry: await ctx.credentialRegistry.getAddress(),
       PlatformCore: await ctx.platformCore.getAddress(),
       chainId: 31337,
       deployBlock: ctx.deployBlock
@@ -57,7 +58,7 @@ async function startBackend(ctx, { confirmations = 0, config: overrides } = {}) 
   open.push(db);
   if (process.env.TEST_DATABASE_URL) {
     await db.query(
-      "TRUNCATE siwe_nonces, indexer_state, audit_entries, token_transfers, metadata_objects, vault_records, vault_access_log"
+      "TRUNCATE siwe_nonces, indexer_state, audit_entries, token_transfers, metadata_objects, vault_records, vault_access_log, vc_credentials"
     );
   }
   const chain = createChain(hre.ethers.provider, await deploymentOf(ctx));

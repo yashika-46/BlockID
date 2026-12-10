@@ -8,13 +8,14 @@ async function main() {
   const { chainId } = await hre.ethers.provider.getNetwork();
   console.log(`Deploying to ${hre.network.name} (chain ${chainId}) with: ${deployer.address}`);
 
-  const { didRegistry, rbacManager, assetNFT, platformCore, deployBlock, adminTransferDelay, constructorArgs } =
+  const { didRegistry, rbacManager, assetNFT, credentialRegistry, platformCore, deployBlock, adminTransferDelay, constructorArgs } =
     await deployPlatform(hre.ethers, { log: console.log });
 
   const addresses = {
     DIDRegistry: await didRegistry.getAddress(),
     RBACManager: await rbacManager.getAddress(),
     AssetNFT: await assetNFT.getAddress(),
+    CredentialRegistry: await credentialRegistry.getAddress(),
     PlatformCore: await platformCore.getAddress(),
     deployer: deployer.address,
     network: hre.network.name,
@@ -39,7 +40,7 @@ async function main() {
   fs.writeFileSync(deploymentPath, JSON.stringify({ ...addresses, constructorArgs }, null, 2));
   console.log(`Deployment record saved to deployments/${hre.network.name}.json`);
 
-  const contracts = ["DIDRegistry", "RBACManager", "AssetNFT", "PlatformCore"];
+  const contracts = ["DIDRegistry", "RBACManager", "AssetNFT", "CredentialRegistry", "PlatformCore"];
   for (const name of contracts) {
     const artifact = await hre.artifacts.readArtifact(name);
     const abiPath = path.join(__dirname, `../frontend/src/abis/${name}.json`);

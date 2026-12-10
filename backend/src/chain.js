@@ -19,7 +19,8 @@ const AUDIT_ACTIONS = [
   "ADMIN_TRANSFER_STARTED", "ADMIN_TRANSFER_CANCELED", "ADMIN_TRANSFERRED",
   "CREDENTIAL_MINTED", "ASSET_MINTED",
   "TRANSFER_REQUESTED", "TRANSFER_CANCELED", "TRANSFER_APPROVED", "TOKEN_REVOKED",
-  "PLATFORM_PAUSED", "PLATFORM_UNPAUSED"
+  "PLATFORM_PAUSED", "PLATFORM_UNPAUSED",
+  "VC_ANCHORED", "VC_REVOKED"
 ];
 
 const NO_TOKEN = ethers.MaxUint256;
@@ -33,6 +34,7 @@ function loadDeployment(abiDir = ABI_DIR) {
       DIDRegistry: read("DIDRegistry"),
       RBACManager: read("RBACManager"),
       AssetNFT: read("AssetNFT"),
+      CredentialRegistry: read("CredentialRegistry"),
       PlatformCore: read("PlatformCore")
     }
   };
@@ -50,6 +52,7 @@ function createChain(provider, deployment) {
   const rbacManager = contract("RBACManager");
   const assetNFT = contract("AssetNFT");
   const platformCore = contract("PlatformCore");
+  const credentialRegistry = contract("CredentialRegistry");
 
   /** The caller's standing, read live from the chain (never trusted from a token). */
   async function standingOf(address) {
@@ -66,15 +69,23 @@ function createChain(provider, deployment) {
     return Number((await provider.getNetwork()).chainId);
   }
 
+  /** Time of the latest block: the clock credentials are judged by. */
+  async function now() {
+    const block = await provider.getBlock("latest");
+    return new Date(Number(block.timestamp) * 1000);
+  }
+
   return {
     provider,
     addresses,
     didRegistry,
     rbacManager,
     assetNFT,
+    credentialRegistry,
     platformCore,
     standingOf,
     chainId,
+    now,
     deployBlock: Number(addresses.deployBlock || 0)
   };
 }
