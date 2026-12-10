@@ -11,3 +11,7 @@ deployments/hardhat.json
 frontend/public/ipfs/
 backend/data/
 backend/.env
+out-forge/
+cache-forge/
+lib/
+coverage.json

@@ -10,11 +10,21 @@
     "seed:local": "hardhat run scripts/seed.js --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
     "backend": "node backend/src/server.js",
-    "test:backend": "hardhat test test/backend/*.test.js"
+    "test:backend": "hardhat test test/backend/*.test.js",
+    "coverage": "hardhat coverage",
+    "lint:sol": "solhint \"contracts/**/*.sol\"",
+    "slither": "slither .",
+    "setup:forge": "bash scripts/phase5/setup-forge.sh",
+    "test:forge": "forge test",
+    "test:mutants": "bash scripts/phase5/mutation-check.sh",
+    "attacks": "hardhat run scripts/phase5/attack-demos.js",
+    "gas": "hardhat run scripts/phase5/gas-report.js",
+    "security": "bash scripts/phase5/run-security-tools.sh"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^4.0.0",
     "hardhat": "^2.19.4",
+    "solhint": "^6.2.5",
     "supertest": "^7.3.2"
   },
   "dependencies": {

@@ -1,0 +1,93 @@
+# Phase 5: tests and security tools on every push and pull request. Everything here is free
+# and open source. Mythril is slow, so it runs on pushes to main, weekly, and on demand.
+name: tests-and-security
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  hardhat:
+    name: Hardhat tests, attack demos, coverage, Solhint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx hardhat compile
+      - run: npx hardhat test
+      - run: npx hardhat run scripts/phase5/attack-demos.js
+      - run: npx solhint "contracts/**/*.sol"
+      - run: npx hardhat coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-and-attack-results
+          path: |
+            coverage/
+            docs/phase5/attack-results.*
+
+  slither:
+    name: Slither
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install slither-analyzer
+      # Fails the build on any High-impact finding. Medium and lower are triaged in
+      # docs/phase5/security-evidence.md.
+      - run: slither . --fail-high
+
+  foundry:
+    name: Foundry fuzz and invariant tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: bash scripts/phase5/setup-forge.sh
+      - run: forge test
+      - run: bash scripts/phase5/mutation-check.sh
+
+  mythril:
+    name: Mythril (${{ matrix.contract }})
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name != 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        contract: [AssetNFT, CredentialRegistry, DIDRegistry, PlatformCore, RBACManager]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install mythril "setuptools<81"
+      - run: |
+          echo '{"remappings":["@openzeppelin/=node_modules/@openzeppelin/"],"optimizer":{"enabled":true,"runs":200},"viaIR":true,"evmVersion":"cancun"}' > myth.json
+          myth analyze contracts/${{ matrix.contract }}.sol:${{ matrix.contract }} --solv 0.8.28 --solc-json myth.json --execution-timeout 600 -t 2
