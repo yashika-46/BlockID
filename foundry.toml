@@ -1,0 +1,28 @@
+# Foundry is used only for fuzzing and invariant tests (Phase 5). Hardhat stays the main
+# build, test and deploy tool; both compile the same contracts/ with the same settings.
+[profile.default]
+src = "contracts"
+test = "test/foundry"
+out = "out-forge"
+cache_path = "cache-forge"
+libs = ["node_modules"]
+remappings = ["@openzeppelin/=node_modules/@openzeppelin/", "forge-std/=lib/forge-std/src/"]
+solc_version = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+skip = ["contracts/attack-lab/**"]
+
+fs_permissions = [{ access = "read-write", path = "./cache-forge" }]
+
+[fuzz]
+runs = 1000
+# Fixed seed so the run counts in docs/phase5 can be reproduced exactly. Change it (or
+# pass --fuzz-seed) to explore other sequences.
+seed = "0x5eed"
+
+[invariant]
+runs = 256
+depth = 64
+fail_on_revert = false

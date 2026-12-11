@@ -1,0 +1,307 @@
+
+Version
+=======
+> solidity-coverage: v0.8.17
+
+Instrumenting for coverage...
+=============================
+
+> AssetNFT.sol
+> CredentialRegistry.sol
+> DIDRegistry.sol
+> PlatformCore.sol
+> RBACManager.sol
+
+Coverage skipped for:
+=====================
+
+> attack-lab/attackers/ReentrantHolder.sol
+> attack-lab/v0/V0AssetNFT.sol
+> attack-lab/v0/V0DIDRegistry.sol
+> attack-lab/v0/V0PlatformCore.sol
+> attack-lab/v0/V0RBACManager.sol
+
+Compilation:
+============
+
+Compiled 35 Solidity files successfully (evm target: cancun).
+
+Network Info
+============
+> HardhatEVM: v2.30.0
+> network:    hardhat
+
+
+
+  AssetNFT
+    on-chain data (F9)
+      ✔ stores only the type, CID and content hash; tokenURI is ipfs://<cid> (434ms)
+      ✔ computes the same CID that IPFS gives a raw file
+      ✔ the content hash detects tampered metadata
+      ✔ rejects an empty CID or hash (39ms)
+    ERC-5192 soulbound credentials (F5)
+      ✔ supports the ERC-5192 and ERC-721 interfaces
+      ✔ emits Locked when a credential is minted; credentials are locked, assets are not
+      ✔ a revoked asset becomes locked
+      ✔ locked() reverts for a token that does not exist
+    standard ERC-721 paths are closed (F5)
+      ✔ the owner cannot transferFrom or safeTransferFrom a credential or an asset
+      ✔ approvals are disabled, so no operator can ever move a token
+      ✔ the admin cannot move a token directly either
+    setCore
+      ✔ only the deployer can set it, once, and not to zero (F1)
+      ✔ before setCore nothing can mint
+    views
+      ✔ tokensOfOwner and totalSupply
+
+  Phase 1 gate: no bypass of PlatformCore
+    ✔ every state-changing function of didRegistry reverts when called directly (491ms)
+    ✔ every state-changing function of rbacManager reverts when called directly (50ms)
+    ✔ every state-changing function of assetNFT reverts when called directly (107ms)
+    ✔ every state-changing function of credentialRegistry reverts when called directly
+    ✔ every PlatformCore action emits exactly one AuditEntry (705ms)
+
+  CredentialRegistry (Phase 4)
+    base contract
+      ✔ setCore is one-time and deployer-only
+      ✔ only the core writes
+      ✔ anchors once, revokes once, and never re-anchors a revoked hash (57ms)
+      ✔ rejects empty values
+    through PlatformCore
+      ✔ is wired to PlatformCore by the deployment (89ms)
+      ✔ a Manager anchors a credential: record by DID identity, one AuditEntry with the hash (69ms)
+      ✔ the Admin can anchor; Users, Auditors and outsiders cannot (118ms)
+      ✔ the holder must have an active DID
+      ✔ any Manager or the Admin revokes; a User cannot; revoked stays revoked (131ms)
+      ✔ pause stops anchoring and Manager revocation; the admin can still revoke (P5-1) (142ms)
+      ✔ a holder's key rotation keeps the credential bound to the same DID (130ms)
+      ✔ a Manager whose role was revoked can no longer issue
+
+  DIDRegistry
+    ✔ registers a DID for an address
+    ✔ reverts on duplicate registration
+    ✔ updates a DID document
+    ✔ revokes a DID
+    ✔ resolves DID to owner
+
+  DIDRegistry: network-qualified DIDs (F14)
+    ✔ names DIDs did:ethr:<hex chain id>:<address> on a non-mainnet, non-Sepolia chain (42ms)
+
+  DIDRegistry: key rotation
+    ✔ moves control to the new address and keeps the DID name
+    ✔ retires the old address for good
+    ✔ the new controller can rotate again, and update or revoke the DID
+    ✔ rejects a new controller that already has a DID, or the zero address (39ms)
+    ✔ only an active controller can rotate
+
+  DIDRegistry: 2-of-3 guardian recovery
+    ✔ stores exactly three guardians
+    ✔ rejects a wrong number, duplicates, zero or the controller as guardian
+    ✔ one guardian approval is not enough
+    ✔ two guardian approvals move control to the new wallet (39ms)
+    ✔ approvals for different new wallets do not add up
+    ✔ a guardian cannot approve twice
+    ✔ non-guardians cannot approve
+    ✔ a guardian cannot become the controller
+    ✔ replacing the guardians cancels pending approvals
+    ✔ a revoked DID cannot be recovered
+    ✔ after recovery the old key cannot change guardians or rotate
+
+  Phase 2 governance
+    admin held by a Safe 2-of-3 (F7)
+      ✔ the Safe is the only admin after the handover (189ms)
+      ✔ an admin action goes through with 2 owner signatures and is audited with the Safe as actor
+      ✔ one owner signature is not enough
+      ✔ signatures from non-owners are rejected
+      ✔ the former deployer key and the Safe owners alone can no longer act as admin
+      ✔ the Safe can hand admin on again, but only through the same delayed two-step process (124ms)
+    lost key recovery by 2 of 3 guardians (workflow 7)
+      ✔ the lost key loses its role at once, before anything else happens (217ms)
+      ✔ the new wallet reclaims the role through PlatformCore, with an audit entry (46ms)
+      ✔ the new wallet can act as manager; the old key still cannot (133ms)
+      ✔ anyone may trigger the reclaim, but the role can only land on the DID's new controller
+      ✔ cannot be reclaimed twice or for a key that was never retired (38ms)
+
+  Phase 5 attack demos
+    ✔ A1 unauthorized mint by front-running the wiring call: works on the original code, blocked on the fixed code (104ms)
+    ✔ A2 audit bypass by direct calls: works on the original code, blocked on the fixed code (226ms)
+    ✔ A3 reentrancy through the ERC-721 receive callback: works on the original code, blocked on the fixed code (359ms)
+    ✔ A4 SIWE signature replay: works on the original code, blocked on the fixed code (3073ms)
+    ✔ A5 compromised Manager key contained by revocation: works on the original code, blocked on the fixed code (770ms)
+    ✔ A6 front-running a role revocation: works on the original code, blocked on the fixed code (494ms)
+    ✔ A7 tampered metadata caught by the on-chain hash: works on the original code, blocked on the fixed code (1489ms)
+    ✔ A8 moving someone else's token through the facade: works on the original code, blocked on the fixed code (450ms)
+    ✔ A6 is honest about the residual risk: the front-run still lands on the fixed code (420ms)
+    ✔ A3: the fixed contracts never call onERC721Received (361ms)
+
+  Phase 5 coverage gaps (views)
+    ✔ RBACManager.getRoleMemberCount counts members and rejects NONE
+    ✔ DIDRegistry.recoveryRound moves on when guardians change
+    ✔ PlatformCore.getAssetsByOwner lists a holder's tokens (43ms)
+
+  PlatformCore
+    deployment wiring
+      ✔ gives PlatformCore no RBAC role and no DID (59ms)
+      ✔ sets PlatformCore as core on all three base contracts, and it cannot be changed
+    identity
+      ✔ registerIdentity creates the DID for the caller and writes DID_REGISTERED
+      ✔ reverts on a second registration or an empty key
+      ✔ updateIdentity changes the caller's document and writes DID_UPDATED (F4)
+      ✔ revokeIdentity revokes the caller's DID and writes DID_REVOKED (F4)
+      ✔ the admin cannot revoke its own DID, so the admin seat is never stranded
+      ✔ an address with no DID cannot update or revoke
+      ✔ key rotation and guardian changes go through PlatformCore with an audit entry
+      ✔ guardian recovery writes RECOVERY_APPROVED, then DID_RECOVERED (42ms)
+    roles and the permission matrix
+      ✔ the admin grants and revokes Manager, Auditor and User (131ms)
+      ✔ a manager grants and revokes User (99ms)
+      ✔ a manager cannot grant Manager or Auditor (99ms)
+      ✔ a manager cannot demote or revoke another manager or an auditor (114ms)
+      ✔ users and auditors cannot grant anything (76ms)
+      ✔ onboardUser registers and assigns in one transaction, for admin or manager (98ms)
+      ✔ onboardUser refuses a role the caller cannot grant
+      ✔ getRoleMembers lists the holders of each role
+    revoking a DID switches its role off (F8)
+      ✔ hasActiveRole and getRole drop to NONE as soon as the DID is revoked
+      ✔ a manager whose DID is revoked can no longer mint or grant
+      ✔ a revoked DID cannot receive tokens
+    minting
+      ✔ a manager mints a credential and an asset, one audit entry each (75ms)
+      ✔ the admin can mint
+      ✔ users and auditors cannot mint (364ms)
+      ✔ the recipient must have a DID
+      ✔ ownerDIDOf reads the owner's DID live (475ms)
+    asset transfer with manager approval (workflow 4)
+      ✔ owner requests, manager approves, token moves; one audit entry per step (54ms)
+      ✔ a credential can never be requested for transfer (soulbound)
+      ✔ only the owner can request or cancel (46ms)
+      ✔ the recipient must have a DID, at request and at approval (55ms)
+      ✔ users and auditors cannot approve; nobody approves their own request (86ms)
+      ✔ approve without a request reverts; a canceled request cannot be approved (76ms)
+      ✔ a revoked asset cannot be requested, and revoking clears a pending request (74ms)
+    revokeToken
+      ✔ a manager revokes; the token is flagged, not burned (48ms)
+      ✔ users and auditors cannot revoke
+    pause
+      ✔ only the admin can pause and unpause, each with an audit entry
+      ✔ while paused, registration, role grants, minting, transfers and Manager revocations all stop (55ms)
+      ✔ P5-1: the admin can still revoke roles and tokens while paused (contain, then unpause) (64ms)
+      ✔ key rotation and the admin handover still work while paused (87ms)
+    admin handover through the facade
+      ✔ each step writes an audit entry (88ms)
+
+  RBACManager
+    ✔ deployer has ADMIN role
+    ✔ admin can assign MANAGER role
+    ✔ admin can assign USER role
+    ✔ non-admin cannot assign roles
+    ✔ reverts assigning role to address without DID
+    ✔ admin can revoke role
+
+  RBACManager: single admin and two-step delayed handover (F7)
+    ✔ starts with the deployer as the only admin
+    ✔ ADMIN cannot be granted through assignRole
+    ✔ the admin cannot be revoked or demoted, so admins never reach zero (F6)
+    ✔ only the admin can begin or cancel a transfer
+    ✔ the new admin must wait for the delay
+    ✔ after the delay the new admin accepts and the old admin loses everything
+    ✔ only the pending admin can accept
+    ✔ the new admin needs a DID
+    ✔ a canceled transfer cannot be accepted
+    ✔ starting a new transfer replaces the pending one and restarts the clock
+    ✔ PlatformCore cannot start an admin transfer for a caller who is not the admin
+    ✔ nobody, not even the admin, can call the handover functions directly
+
+  RBACManager: roles of rotated or recovered keys
+    ✔ a role held by a retired key stops counting immediately
+    ✔ moveRole re-points the role to the DID's new controller
+    ✔ moveRole only targets the controller of the same DID (39ms)
+    ✔ moveRole needs a retired source (38ms)
+    ✔ only PlatformCore can call moveRole
+    ✔ an admin whose key is recovered keeps the admin seat once the role is moved (77ms)
+
+  Backend: audit dashboard, metadata store and public verifier (Phase 3)
+    audit dashboard API
+      ✔ Admin and Auditor can read it; Manager and User cannot (1323ms)
+      ✔ filters by action, address and token, newest first (1405ms)
+      ✔ exports CSV with spreadsheet formulas neutralised (1106ms)
+    metadata store
+      ✔ serves uploaded metadata by CID, publicly, like an IPFS gateway (1134ms)
+      ✔ only Managers and the Admin can upload (1234ms)
+    public verifier
+      ✔ gate: shows a token's owner DID, status and full history with no login (1316ms)
+      ✔ shows a revoked, soulbound credential as such (1170ms)
+      ✔ answers 404 for a token that does not exist and 400 for junk (1151ms)
+
+  Backend: SIWE login (Phase 3)
+    ✔ signs in a DID holder and reports the role read live from the chain (1107ms)
+    ✔ gate: a replayed SIWE message is rejected (single-use nonce) (1138ms)
+    ✔ rejects a nonce the server never issued (1137ms)
+    ✔ rejects an expired nonce (1091ms)
+    ✔ rejects a message for another domain (phishing site) (1064ms)
+    ✔ rejects a message for another chain (1127ms)
+    ✔ rejects a message signed by someone else (1028ms)
+    ✔ rejects an expired SIWE message (1021ms)
+    ✔ refuses sign-in to an address with no DID (1049ms)
+    ✔ protected routes need a valid session cookie (1010ms)
+    ✔ a session signed with another secret is refused (1067ms)
+    ✔ roles are read live: revoking a role on-chain blocks an open session at once (1237ms)
+    ✔ logout clears the cookie (1099ms)
+    ✔ state-changing API calls must be JSON (CSRF guard) (1025ms)
+
+  Backend: Verifiable Credentials (Phase 4)
+    ✔ issues a VC 2.0 credential that verifies publicly (1232ms)
+    ✔ the holder downloads it; staff see a summary without claims (1290ms)
+    ✔ stores the document encrypted, never the claims in plain text (1100ms)
+    ✔ a changed claim no longer verifies (1148ms)
+    ✔ a proof signed by another key is rejected, even for an anchored hash (1266ms)
+    ✔ a proof for another chain or registry is rejected (1289ms)
+    ✔ revocation on-chain shows at once, for the verifier and the holder (1514ms)
+    ✔ an expired credential is reported as expired (1277ms)
+    ✔ a signed but never anchored credential does not verify (1325ms)
+    ✔ only Managers and the Admin draft, only for a DID holder, with valid claims (1315ms)
+    ✔ only the drafting issuer can attach a proof, and only with their own key (1134ms)
+    ✔ rejects input that is not a credential (1093ms)
+    vc library
+      ✔ canonicalizes per RFC 8785: key order never changes the hash, the proof is excluded
+
+  Backend: event indexer (Phase 3)
+    ✔ copies every AuditEntry and ERC-721 Transfer event from the deploy block on (1032ms)
+    ✔ is idempotent: polling again adds nothing (1008ms)
+    ✔ marks events confirmed only once they are 5 blocks deep (1123ms)
+    ✔ a reorg inside the confirmation window replaces the dropped events (1183ms)
+    ✔ rebuilds from the deploy block if a confirmed block disappears (node restart) (1208ms)
+    ✔ concurrent polls share one pass and never duplicate rows (1150ms)
+
+  Backend: encrypted personal-data vault (Phase 3)
+    ✔ a Manager stores an HR record; only its subject can decrypt it (1243ms)
+    ✔ stores no plaintext in the database (1320ms)
+    ✔ other users, and Auditors even for their own record, cannot read (1284ms)
+    ✔ only Managers and the Admin can create records, and only for a DID holder (1153ms)
+    ✔ a Manager lists a subject's records (labels and commitments, never contents) (1336ms)
+    ✔ erasure shreds the key: the record can never be read again, the commitment stays (1143ms)
+    ✔ logs every create, read and erase for Auditors (no contents) (1097ms)
+    crypto
+      ✔ round-trips and uses a fresh key and salt per record
+      ✔ detects a tampered ciphertext
+      ✔ a ciphertext moved to another person's row does not decrypt
+      ✔ another master key cannot unwrap the data key
+      ✔ the commitment does not depend on key order
+
+
+  194 passing (1m)
+
+-------------------------|----------|----------|----------|----------|----------------|
+File                     |  % Stmts | % Branch |  % Funcs |  % Lines |Uncovered Lines |
+-------------------------|----------|----------|----------|----------|----------------|
+ contracts/              |    98.85 |    89.14 |      100 |      100 |                |
+  AssetNFT.sol           |      100 |    87.93 |      100 |      100 |                |
+  CredentialRegistry.sol |      100 |      100 |      100 |      100 |                |
+  DIDRegistry.sol        |    97.75 |    86.25 |      100 |      100 |                |
+  PlatformCore.sol       |      100 |       95 |      100 |      100 |                |
+  RBACManager.sol        |    97.89 |    85.19 |      100 |      100 |                |
+-------------------------|----------|----------|----------|----------|----------------|
+All files                |    98.85 |    89.14 |      100 |      100 |                |
+-------------------------|----------|----------|----------|----------|----------------|
+
+> Istanbul reports written to ./coverage/ and ./coverage.json

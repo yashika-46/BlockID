@@ -58,7 +58,7 @@ contract DIDRegistry {
     mapping(bytes32 => uint256) private _recoveryApprovals;
 
     /// @dev The deployer; its only power is the one-time setCore call.
-    address public owner;
+    address public immutable owner;
     /// @dev PlatformCore, the only address allowed to change state.
     address public core;
     string private _didPrefix;

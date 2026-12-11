@@ -1,0 +1,190 @@
+{
+  "generatedAt": "2026-12-10T22:39:26.725Z",
+  "compiler": {
+    "version": "0.8.28",
+    "settings": {
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "cancun",
+      "viaIR": true,
+      "outputSelection": {
+        "*": {
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ],
+          "": [
+            "ast"
+          ]
+        }
+      }
+    }
+  },
+  "pricesGwei": [
+    2,
+    20
+  ],
+  "rows": [
+    {
+      "group": "Deploy",
+      "op": "deploy DIDRegistry",
+      "gas": 2111404,
+      "txHash": "0xfd1eb8d70483b8159abc8bc0e0a0d2f880bf407196fcecc4f4db184ee132ad51"
+    },
+    {
+      "group": "Deploy",
+      "op": "deploy RBACManager",
+      "gas": 2287884,
+      "txHash": "0x334009fbe973f57652d2e08fd31b19b8b858ce11c676d88ac299df07c3166838"
+    },
+    {
+      "group": "Deploy",
+      "op": "deploy AssetNFT",
+      "gas": 1784764,
+      "txHash": "0xd768cf157c15fdf81c598ee69500ae50bcf175e4532133283b155de8da71ea88"
+    },
+    {
+      "group": "Deploy",
+      "op": "deploy CredentialRegistry",
+      "gas": 586700,
+      "txHash": "0x2b0cd3ea62f0d0885b0419a46761a6f83a0672783a7e7a709024d8d53bbccb77"
+    },
+    {
+      "group": "Deploy",
+      "op": "deploy PlatformCore",
+      "gas": 3535211,
+      "txHash": "0x3415c225c3cf9a0f7ba0d4c5c3f973df068cf6df337b6cdd512b9187031d3cb6"
+    },
+    {
+      "group": "Identity",
+      "op": "registerIdentity (self-register a DID)",
+      "gas": 381567,
+      "txHash": "0xccb24836c787aa1277c58add8aab39e5a5a76a1054f7b45909a33f8436a86d42"
+    },
+    {
+      "group": "Identity",
+      "op": "updateIdentity",
+      "gas": 113875,
+      "txHash": "0x7ca061df3d06813598107bfe85729d23d1cb389dd52c54bf4aa2aaab8e6dfcc8"
+    },
+    {
+      "group": "Roles",
+      "op": "assignRole (grant Manager)",
+      "gas": 239801,
+      "txHash": "0x07b15ee940a95c26781a8d5417c0c2b1e2246252e5e57088e108f39e1f8e276e"
+    },
+    {
+      "group": "Roles",
+      "op": "assignRole (Manager grants User)",
+      "gas": 246799,
+      "txHash": "0xa3cbccb35b775f4a67be12f276023d46e2ec3881d6d443af85cbd94d0b7bdc30"
+    },
+    {
+      "group": "Roles",
+      "op": "onboardUser (new DID + role in one tx)",
+      "gas": 482268,
+      "txHash": "0xfefd6571800c43a0b6bf7ad80299d0d5b18e06a17b0490645a2eaabe35d7d394"
+    },
+    {
+      "group": "Roles",
+      "op": "revokeRole",
+      "gas": 104338,
+      "txHash": "0x94dc103eff89b31f581a3419ebbf34a1852ceb3f93a17afb53316fa642e5d4a5"
+    },
+    {
+      "group": "Tokens",
+      "op": "mintCredential (soulbound)",
+      "gas": 309910,
+      "txHash": "0x98dfc8966a5ef7d254272b351691e46d423e836cea71ac8c415451a62b061c5b"
+    },
+    {
+      "group": "Tokens",
+      "op": "mintAsset",
+      "gas": 294482,
+      "txHash": "0x5c28373d20006897277c7cfc9c141cf42ad883d7c2b6cf75d4a0eec8f6a137a9"
+    },
+    {
+      "group": "Tokens",
+      "op": "requestTransfer (owner)",
+      "gas": 113584,
+      "txHash": "0x468e572700be58fdfaec780490793ed00647852e79de297fca6d1dc5a4456998"
+    },
+    {
+      "group": "Tokens",
+      "op": "approveTransfer (Manager; token moves)",
+      "gas": 147370,
+      "txHash": "0x617b13bca76192c935d06680a18f87799c1ad68ac52d019df1f9d8c8ce05f4ff"
+    },
+    {
+      "group": "Tokens",
+      "op": "revokeToken",
+      "gas": 109514,
+      "txHash": "0x4b1f5a6d7da87626d7a346fbb87d4548317397341773e5c48b509348cb2da74f"
+    },
+    {
+      "group": "Verifiable Credentials",
+      "op": "anchorCredential",
+      "gas": 218624,
+      "txHash": "0x0e3c30b1c29eaa0c7675ed5924522dae5ee78e63ba67c9bcb90be4ffba1d5851"
+    },
+    {
+      "group": "Verifiable Credentials",
+      "op": "revokeCredential",
+      "gas": 152887,
+      "txHash": "0xea9b2aaca4a16c3f93e89587ab96201bcce303608a534a16da763fc76ffb5965"
+    },
+    {
+      "group": "Recovery",
+      "op": "setGuardians (3 guardians)",
+      "gas": 189531,
+      "txHash": "0x524dce17db315712094abb8787ef6b448c7642c2318eb7f16077645b4e06140e"
+    },
+    {
+      "group": "Recovery",
+      "op": "approveRecovery (1st guardian)",
+      "gas": 127552,
+      "txHash": "0x6b85af32ee9566469556d6211002c46f82e96a61c5c28fbdb37cbc222e66ef79"
+    },
+    {
+      "group": "Recovery",
+      "op": "approveRecovery (2nd guardian; recovery runs)",
+      "gas": 176852,
+      "txHash": "0x228535937b3a8f7ba40cf40358e98e241ee81a10fbadf86bc39ced3b72ec45eb"
+    },
+    {
+      "group": "Recovery",
+      "op": "rotateKey",
+      "gas": 130418,
+      "txHash": "0x9e5107aee2d5fc6bf9727fecdfd4679d4236409f1a707e462219ed40f3690131"
+    },
+    {
+      "group": "Governance",
+      "op": "pause",
+      "gas": 101215,
+      "txHash": "0x008e81c2b7d9539e3007cec5939fde26e304916550d6d1097724fc4d5c0e4cd3"
+    },
+    {
+      "group": "Governance",
+      "op": "unpause",
+      "gas": 78947,
+      "txHash": "0x2b3cc641f4a4ecad380b383f8037354ccb052534e8edb4d22b7411982e3db93a"
+    },
+    {
+      "group": "Governance",
+      "op": "beginAdminTransfer",
+      "gas": 127216,
+      "txHash": "0xe01637a7fbbd2b276e5426b8feb3ae3d1883408677138674c0b7cba0ad4233d6"
+    },
+    {
+      "group": "Governance",
+      "op": "acceptAdminTransfer",
+      "gas": 198741,
+      "txHash": "0x45b68dc4ec7ca30c308aec8fb8dc1b2d57696d0f8c1f7f7a9106d2ee50780962"
+    }
+  ]
+}

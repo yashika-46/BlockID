@@ -1,0 +1,8 @@
+M1 (PlatformCore.sol): caught by invariant_noNonMinterMints
+M2 (PlatformCore.sol): caught by invariant_revokedDidNeverReceivesToken
+M3 (AssetNFT.sol): caught by invariant_everyWriteGoesThroughTheAuditedFacade
+M4 (RBACManager.sol): caught by invariant_adminCountNeverZero
+M5 (PlatformCore.sol): caught by invariant_revocationAndPauseHold
+M6 (PlatformCore.sol): caught by invariant_revocationAndPauseHold
+M7 (AssetNFT.sol): survived as expected; another check still blocks the same attack
+caught 6 of 6 planted bugs

@@ -1,0 +1,6 @@
+{
+  "compile_force_framework": "hardhat",
+  "filter_paths": "node_modules|contracts/attack-lab|test/foundry|lib/",
+  "exclude_informational": false,
+  "exclude_low": false
+}

@@ -1,0 +1,199 @@
+{
+  "success": true,
+  "error": null,
+  "count": 32,
+  "results": [
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "description": "V0RBACManager.hasRole(address,V0RBACManager.Role) (contracts/attack-lab/v0/V0RBACManager.sol#120-122) uses a dangerous strict equality:\n\t- _roles[subject].active && _roles[subject].role == role (contracts/attack-lab/v0/V0RBACManager.sol#121)"
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "description": "V0RBACManager.onlyAdmin() (contracts/attack-lab/v0/V0RBACManager.sol#49-56) uses a dangerous strict equality:\n\t- require(bool,string)(msg.sender == authorizedOrchestrator || (_roles[msg.sender].active && _roles[msg.sender].role == Role.ADMIN),V0RBACManager: caller is not an admin) (contracts/attack-lab/v0/V0RBACManager.sol#50-54)"
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "description": "V0RBACManager.isAdmin(address) (contracts/attack-lab/v0/V0RBACManager.sol#124-126) uses a dangerous strict equality:\n\t- _roles[subject].active && _roles[subject].role == Role.ADMIN (contracts/attack-lab/v0/V0RBACManager.sol#125)"
+    },
+    {
+      "check": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.onboardUser(address,V0RBACManager.Role,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#91-123):\n\tExternal calls:\n\t- didRegistry.registerDIDFor(subject,publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#101)\n\t- rbacManager.assignRole(subject,role) (contracts/attack-lab/v0/V0PlatformCore.sol#113)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_ASSIGNED,msg.sender,subject,type()(uint256).max,did,rbacManager.roleName(role)) (contracts/attack-lab/v0/V0PlatformCore.sol#115-122)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\tV0PlatformCore._auditCounter (contracts/attack-lab/v0/V0PlatformCore.sol#45) can be used in cross function reentrancies:\n\t- V0PlatformCore._audit(V0PlatformCore.AuditAction,address,address,uint256,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#232-250)"
+    },
+    {
+      "check": "shadowing-local",
+      "impact": "Low",
+      "confidence": "High",
+      "description": "V0DIDRegistry.hasDID(address).owner (contracts/attack-lab/v0/V0DIDRegistry.sol#143) shadows:\n\t- V0DIDRegistry.owner (contracts/attack-lab/v0/V0DIDRegistry.sol#27) (state variable)"
+    },
+    {
+      "check": "shadowing-local",
+      "impact": "Low",
+      "confidence": "High",
+      "description": "V0DIDRegistry.resolveDID(string).owner (contracts/attack-lab/v0/V0DIDRegistry.sol#137) shadows:\n\t- V0DIDRegistry.owner (contracts/attack-lab/v0/V0DIDRegistry.sol#27) (state variable)"
+    },
+    {
+      "check": "shadowing-local",
+      "impact": "Low",
+      "confidence": "High",
+      "description": "V0DIDRegistry._buildDID(address).owner (contracts/attack-lab/v0/V0DIDRegistry.sol#147) shadows:\n\t- V0DIDRegistry.owner (contracts/attack-lab/v0/V0DIDRegistry.sol#27) (state variable)"
+    },
+    {
+      "check": "shadowing-local",
+      "impact": "Low",
+      "confidence": "High",
+      "description": "V0DIDRegistry.getDIDDocument(address).owner (contracts/attack-lab/v0/V0DIDRegistry.sol#126) shadows:\n\t- V0DIDRegistry.owner (contracts/attack-lab/v0/V0DIDRegistry.sol#27) (state variable)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.transferAsset(uint256,address) (contracts/attack-lab/v0/V0PlatformCore.sol#192-209):\n\tExternal calls:\n\t- assetNFT.transferAsset(tokenId,to,newOwnerDID) (contracts/attack-lab/v0/V0PlatformCore.sol#199)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ASSET_TRANSFERRED,msg.sender,to,tokenId,newOwnerDID,Ownership transferred) (contracts/attack-lab/v0/V0PlatformCore.sol#201-208)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.revokeRole(address) (contracts/attack-lab/v0/V0PlatformCore.sol#139-153):\n\tExternal calls:\n\t- rbacManager.revokeRole(subject) (contracts/attack-lab/v0/V0PlatformCore.sol#144)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_REVOKED,msg.sender,subject,type()(uint256).max,did,Role revoked) (contracts/attack-lab/v0/V0PlatformCore.sol#145-152)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.revokeAsset(uint256) (contracts/attack-lab/v0/V0PlatformCore.sol#211-222):\n\tExternal calls:\n\t- assetNFT.revokeAsset(tokenId) (contracts/attack-lab/v0/V0PlatformCore.sol#213)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ASSET_REVOKED,msg.sender,address(0),tokenId,meta.ownerDID,Asset revoked) (contracts/attack-lab/v0/V0PlatformCore.sol#214-221)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.mintAndAllocateAsset(address,string,string,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#155-190):\n\tExternal calls:\n\t- tokenId = assetNFT.mintAsset(to,name,description,assetType,ownerDID,tokenURI_) (contracts/attack-lab/v0/V0PlatformCore.sol#165-172)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ASSET_MINTED,msg.sender,to,tokenId,ownerDID,name) (contracts/attack-lab/v0/V0PlatformCore.sol#174-181)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t- _audit(AuditAction.ASSET_ALLOCATED,msg.sender,to,tokenId,ownerDID,string(abi.encodePacked(Allocated to ,ownerDID))) (contracts/attack-lab/v0/V0PlatformCore.sol#182-189)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.assignRole(address,V0RBACManager.Role) (contracts/attack-lab/v0/V0PlatformCore.sol#125-137):\n\tExternal calls:\n\t- rbacManager.assignRole(subject,role) (contracts/attack-lab/v0/V0PlatformCore.sol#126)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_ASSIGNED,msg.sender,subject,type()(uint256).max,did,rName) (contracts/attack-lab/v0/V0PlatformCore.sol#129-136)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.onboardUser(address,V0RBACManager.Role,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#91-123):\n\tExternal calls:\n\t- didRegistry.registerDIDFor(subject,publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#101)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.DID_REGISTERED,msg.sender,subject,type()(uint256).max,newDid,Identity registered by admin) (contracts/attack-lab/v0/V0PlatformCore.sol#103-110)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.registerIdentity(string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#74-88):\n\tExternal calls:\n\t- didRegistry.registerDID(publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#78)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.DID_REGISTERED,msg.sender,msg.sender,type()(uint256).max,did,Identity registered) (contracts/attack-lab/v0/V0PlatformCore.sol#80-87)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.transferAsset(uint256,address) (contracts/attack-lab/v0/V0PlatformCore.sol#192-209):\n\tExternal calls:\n\t- assetNFT.transferAsset(tokenId,to,newOwnerDID) (contracts/attack-lab/v0/V0PlatformCore.sol#199)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ASSET_TRANSFERRED,msg.sender,to,tokenId,newOwnerDID,Ownership transferred) (contracts/attack-lab/v0/V0PlatformCore.sol#201-208)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.assignRole(address,V0RBACManager.Role) (contracts/attack-lab/v0/V0PlatformCore.sol#125-137):\n\tExternal calls:\n\t- rbacManager.assignRole(subject,role) (contracts/attack-lab/v0/V0PlatformCore.sol#126)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ROLE_ASSIGNED,msg.sender,subject,type()(uint256).max,did,rName) (contracts/attack-lab/v0/V0PlatformCore.sol#129-136)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.registerIdentity(string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#74-88):\n\tExternal calls:\n\t- didRegistry.registerDID(publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#78)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.DID_REGISTERED,msg.sender,msg.sender,type()(uint256).max,did,Identity registered) (contracts/attack-lab/v0/V0PlatformCore.sol#80-87)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.onboardUser(address,V0RBACManager.Role,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#91-123):\n\tExternal calls:\n\t- didRegistry.registerDIDFor(subject,publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#101)\n\t- rbacManager.assignRole(subject,role) (contracts/attack-lab/v0/V0PlatformCore.sol#113)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ROLE_ASSIGNED,msg.sender,subject,type()(uint256).max,did,rbacManager.roleName(role)) (contracts/attack-lab/v0/V0PlatformCore.sol#115-122)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.revokeAsset(uint256) (contracts/attack-lab/v0/V0PlatformCore.sol#211-222):\n\tExternal calls:\n\t- assetNFT.revokeAsset(tokenId) (contracts/attack-lab/v0/V0PlatformCore.sol#213)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ASSET_REVOKED,msg.sender,address(0),tokenId,meta.ownerDID,Asset revoked) (contracts/attack-lab/v0/V0PlatformCore.sol#214-221)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.mintAndAllocateAsset(address,string,string,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#155-190):\n\tExternal calls:\n\t- tokenId = assetNFT.mintAsset(to,name,description,assetType,ownerDID,tokenURI_) (contracts/attack-lab/v0/V0PlatformCore.sol#165-172)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ASSET_ALLOCATED,msg.sender,to,tokenId,ownerDID,string(abi.encodePacked(Allocated to ,ownerDID))) (contracts/attack-lab/v0/V0PlatformCore.sol#182-189)\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ASSET_MINTED,msg.sender,to,tokenId,ownerDID,name) (contracts/attack-lab/v0/V0PlatformCore.sol#174-181)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.revokeRole(address) (contracts/attack-lab/v0/V0PlatformCore.sol#139-153):\n\tExternal calls:\n\t- rbacManager.revokeRole(subject) (contracts/attack-lab/v0/V0PlatformCore.sol#144)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.ROLE_REVOKED,msg.sender,subject,type()(uint256).max,did,Role revoked) (contracts/attack-lab/v0/V0PlatformCore.sol#145-152)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in V0PlatformCore.onboardUser(address,V0RBACManager.Role,string,string) (contracts/attack-lab/v0/V0PlatformCore.sol#91-123):\n\tExternal calls:\n\t- didRegistry.registerDIDFor(subject,publicKey,serviceEndpoint) (contracts/attack-lab/v0/V0PlatformCore.sol#101)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/attack-lab/v0/V0PlatformCore.sol#240-249)\n\t\t- _audit(AuditAction.DID_REGISTERED,msg.sender,subject,type()(uint256).max,newDid,Identity registered by admin) (contracts/attack-lab/v0/V0PlatformCore.sol#103-110)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0RBACManager.isAdmin(address) (contracts/attack-lab/v0/V0RBACManager.sol#124-126) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- _roles[subject].active && _roles[subject].role == Role.ADMIN (contracts/attack-lab/v0/V0RBACManager.sol#125)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0DIDRegistry._register(address,string,string) (contracts/attack-lab/v0/V0DIDRegistry.sol#79-101) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(! _documents[subject].active,V0DIDRegistry: DID already registered) (contracts/attack-lab/v0/V0DIDRegistry.sol#84)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0RBACManager.revokeRole(address) (contracts/attack-lab/v0/V0RBACManager.sol#97-109) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_roles[subject].active,V0RBACManager: subject has no active role) (contracts/attack-lab/v0/V0RBACManager.sol#99)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0AssetNFT.transferAsset(uint256,address,string) (contracts/attack-lab/v0/V0AssetNFT.sol#129-146) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(! _assetData[tokenId].revoked,V0AssetNFT: token is revoked) (contracts/attack-lab/v0/V0AssetNFT.sol#138)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0RBACManager.hasRole(address,V0RBACManager.Role) (contracts/attack-lab/v0/V0RBACManager.sol#120-122) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- _roles[subject].active && _roles[subject].role == role (contracts/attack-lab/v0/V0RBACManager.sol#121)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "V0AssetNFT.revokeAsset(uint256) (contracts/attack-lab/v0/V0AssetNFT.sol#116-127) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(! _assetData[tokenId].revoked,V0AssetNFT: already revoked) (contracts/attack-lab/v0/V0AssetNFT.sol#118)"
+    },
+    {
+      "check": "naming-convention",
+      "impact": "Informational",
+      "confidence": "High",
+      "description": "Parameter V0DIDRegistry.setRegistrar(address)._registrar (contracts/attack-lab/v0/V0DIDRegistry.sol#55) is not in mixedCase"
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "description": "V0DIDRegistry.owner (contracts/attack-lab/v0/V0DIDRegistry.sol#27) should be immutable"
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "description": "V0RBACManager.deployer (contracts/attack-lab/v0/V0RBACManager.sol#30) should be immutable"
+    }
+  ]
+}

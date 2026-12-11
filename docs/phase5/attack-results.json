@@ -1,0 +1,716 @@
+{
+  "network": "hardhat",
+  "chainId": 31337,
+  "ranAt": "2026-12-10T22:39:25.638Z",
+  "demos": [
+    {
+      "id": "A1",
+      "title": "Unauthorized mint by front-running the wiring call",
+      "stride": "Elevation of privilege",
+      "source": "Review finding F1; architecture demo 'unauthorized mint (missing role check)'",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "attacker",
+            "action": "sees the deployer's pending tx 0x51ad0599… in the mempool and sends setOrchestrator(attacker) with a 50x higher tip (mined at position 0 of the block)",
+            "txHash": "0x88152bd900f08f78855d253f052b79f19313e97e5449ad531d0d96eaaf415c61",
+            "block": 8,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "deployer",
+            "action": "setOrchestrator(PlatformCore), the deploy script's wiring call (position 1)",
+            "txHash": "0x51ad0599218084d590b76c223e8d879a0aa7c97b2618782b6c30871d5ce0c336",
+            "block": 8,
+            "status": "reverted",
+            "reason": "V0AssetNFT: orchestrator already set"
+          },
+          {
+            "actor": "attacker",
+            "action": "mintAsset directly on AssetNFT: no role, no DID, no PlatformCore",
+            "txHash": "0x9025cba3edd64b1afbec03eab535d0d6c17be4ecadfaeb1514432b7263f536b2",
+            "block": 9,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 240320
+          }
+        ],
+        "attackSucceeded": true,
+        "summary": "attacker takes the minter seat and mints",
+        "result": "The attacker became the permanent orchestrator, minted itself a token with no role and no DID, and the deployer's own wiring call failed. No AuditEntry was written."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "attacker",
+            "action": "front-runs setCore(attacker) with a 50x higher tip (mined at position 0 of the block)",
+            "txHash": "0xae7cb926777dfbb525590afeee34d91e30cf6df0459e6bd094db0c2913799a9a",
+            "block": 18,
+            "status": "reverted",
+            "reason": "AssetNFT: caller is not deployer"
+          },
+          {
+            "actor": "deployer",
+            "action": "setCore(PlatformCore) from the deployer (position 1)",
+            "txHash": "0x029f26e26d58c86036d3ee11efa5f51bffef410eb31f4b7404ddbcaa66acacf5",
+            "block": 18,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "attacker",
+            "action": "mint directly on AssetNFT",
+            "txHash": "0xfad6ab9748b3b54913e1d44387c796c78e1a5e07dc914670736949c8da1e30a3",
+            "block": 19,
+            "status": "reverted",
+            "reason": "AssetNFT: caller is not PlatformCore",
+            "gasUsed": 25918
+          },
+          {
+            "actor": "attacker",
+            "action": "mintCredential through PlatformCore with no role",
+            "txHash": "0x8aaf890c04f2c184d06c26d8b2c3f3bf17ba210e5ecca333bfa256ff40607752",
+            "block": 20,
+            "status": "reverted",
+            "reason": "PlatformCore: caller is not ADMIN or MANAGER",
+            "gasUsed": 34746
+          }
+        ],
+        "attackSucceeded": false,
+        "summary": "blocked",
+        "result": "The front-run setCore reverted (caller is not deployer) even though it was mined first; the deployer's call succeeded. Both mint attempts reverted and the supply stayed at 0."
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Audit bypass by calling base contracts directly",
+      "stride": "Repudiation, Tampering",
+      "source": "Review finding F4; architecture demo 'audit bypass by calling AssetNFT directly'",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "admin",
+            "action": "assignRole(attacker, MANAGER) directly on RBACManager",
+            "txHash": "0x992dbbd57408140751c7f2b77f3adf00e4b1fc5f78af662da130a0401e3b7a03",
+            "block": 29,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 123820
+          },
+          {
+            "actor": "attacker",
+            "action": "mintAsset directly on AssetNFT (now a Manager)",
+            "txHash": "0x151a0f1a7a1d97966f34b321b91ffdf7e8c37e0dee603f6e4991c7856bae403d",
+            "block": 30,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 227866
+          }
+        ],
+        "auditEntries": 0,
+        "attackSucceeded": true,
+        "summary": "role grant and mint with 0 audit entries",
+        "result": "A role was granted and a token minted with 0 AuditEntry events: the audit trail shows nothing."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "admin",
+            "action": "assignRole directly on RBACManager",
+            "txHash": "0x1b943ef4280c50a2b9d804b81998fd457994c6b6c2c821e76fe727ebb0788f8b",
+            "block": 41,
+            "status": "reverted",
+            "reason": "RBACManager: caller is not PlatformCore",
+            "gasUsed": 24796
+          },
+          {
+            "actor": "admin",
+            "action": "mint directly on AssetNFT",
+            "txHash": "0x77d96ea002a2acc14f0966086d13fffe9881b81440ee92ba12e5b719ed8ed2ed",
+            "block": 42,
+            "status": "reverted",
+            "reason": "AssetNFT: caller is not PlatformCore",
+            "gasUsed": 25894
+          },
+          {
+            "actor": "admin",
+            "action": "registerDID directly on DIDRegistry",
+            "txHash": "0x8b5c7dd4969be777cc30a5feb4ede9c2d216d9017c51c1dd4456edaacdf52063",
+            "block": 43,
+            "status": "reverted",
+            "reason": "DIDRegistry: caller is not PlatformCore",
+            "gasUsed": 25196
+          },
+          {
+            "actor": "admin",
+            "action": "the same grant through PlatformCore",
+            "txHash": "0x91b5c135068c6d959cce3122c8416ca2bfb78303665c3b9ebd4acd8b7be7ac2d",
+            "block": 44,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 232463
+          }
+        ],
+        "auditEntries": 1,
+        "attackSucceeded": false,
+        "summary": "blocked; facade writes exactly 1 entry",
+        "result": "All three direct calls reverted (caller is not PlatformCore), even from the admin. The same grant through PlatformCore succeeded and wrote exactly 1 AuditEntry."
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Reentrancy through the ERC-721 receive callback",
+      "stride": "Tampering, Repudiation",
+      "source": "Architecture demo; Atzei et al. 2017 [P14]",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "mintAndAllocateAsset to the attacker's contract (it has a DID)",
+            "txHash": "0xf0f27f6ae7b6a44d0b76d99a01c11932b8f89c527310310962251a2e226e1066",
+            "block": 57,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 412793
+          }
+        ],
+        "callbacks": 1,
+        "reentrySucceeded": true,
+        "finalOwner": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "recordedOwnerDID": "did:ethr:0x71f043a9072b5ec430c0a1dd766e1c8c613edc5d",
+        "attackSucceeded": true,
+        "summary": "token handed to an address with no DID, record wrong",
+        "result": "onERC721Received ran 1 time(s). Inside it the contract re-entered transferAsset and passed the token to an address with no DID. The mint then finished and wrote ownerDID = did:ethr:0x71f043a9072…, so the record and 2 AuditEntry events name the contract while the real owner is the accomplice. The hop is in no audit entry."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "mintCredential to the attacker's contract",
+            "txHash": "0x51d77c9a33a02d8fedba7134e1f26fe0cecd7df0961651078ee5a061bdfb73c7",
+            "block": 72,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 303274
+          },
+          {
+            "actor": "manager",
+            "action": "mintAsset to the attacker's contract",
+            "txHash": "0xee96a96fa1496d187dda1febbd43d5b2adbe177cc71e21858da8351140688ac6",
+            "block": 73,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 287846
+          },
+          {
+            "actor": "attacker",
+            "action": "contract calls transferFrom on its credential afterwards",
+            "txHash": "0x38a7185593b3a04c649de88c97f10f3bd0871fa4f79bc5a28c3ea1de95af15a9",
+            "block": 74,
+            "status": "reverted",
+            "reason": "AssetNFT: transfers only through PlatformCore",
+            "gasUsed": 31168
+          },
+          {
+            "actor": "attacker",
+            "action": "contract calls transferFrom on its asset",
+            "txHash": "0x6a8754cabe2b1c8f352ad179fa9124f37bf90453f22e8057777c37f6c1a093ba",
+            "block": 75,
+            "status": "reverted",
+            "reason": "AssetNFT: transfers only through PlatformCore",
+            "gasUsed": 31180
+          }
+        ],
+        "callbacks": 0,
+        "finalOwner": "0x06d763ED65D2DC08BAc5743bd00AffD764dD80c1",
+        "attackSucceeded": false,
+        "summary": "no callback, nothing to re-enter",
+        "result": "Both mints used _mint, so onERC721Received was called 0 times and there was no point to re-enter from. Later transfer attempts reverted (transfers only through PlatformCore). Both tokens stayed with the contract."
+      }
+    },
+    {
+      "id": "A4",
+      "title": "SIWE signature replay",
+      "stride": "Spoofing",
+      "source": "Architecture demo; EIP-4361 [P7]; Phase 3 gate",
+      "vulnerableTarget": "Real backend with the single-use check removed from the nonce SQL (the original code had no login at all)",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "signs in with SIWE nonce ip4t4ricmsVuBR2MM",
+            "txHash": null,
+            "block": null,
+            "status": "success",
+            "reason": null,
+            "http": 200
+          },
+          {
+            "actor": "attacker",
+            "action": "replays the captured message and signature from another client",
+            "txHash": null,
+            "block": null,
+            "status": "success",
+            "reason": null,
+            "http": 200
+          },
+          {
+            "actor": "attacker",
+            "action": "calls /api/auth/me with the replayed session",
+            "txHash": null,
+            "block": null,
+            "status": "success",
+            "reason": "logged in as 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 (MANAGER)",
+            "http": 200
+          }
+        ],
+        "attackSucceeded": true,
+        "summary": "replay gives the attacker a Manager session",
+        "result": "The replayed message was accepted (HTTP 200) and the attacker got a Manager session without the wallet."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "signs in with SIWE nonce WV1LFpSzrfEnCn6on",
+            "txHash": null,
+            "block": null,
+            "status": "success",
+            "reason": null,
+            "http": 200
+          },
+          {
+            "actor": "attacker",
+            "action": "replays the captured message and signature from another client",
+            "txHash": null,
+            "block": null,
+            "status": "rejected",
+            "reason": "nonce is unknown, expired or already used",
+            "http": 401
+          },
+          {
+            "actor": "attacker",
+            "action": "calls /api/auth/me with the replayed session",
+            "txHash": null,
+            "block": null,
+            "status": "rejected",
+            "reason": "sign in first",
+            "http": 401
+          }
+        ],
+        "attackSucceeded": false,
+        "summary": "blocked (HTTP 401)",
+        "result": "The replay was rejected (HTTP 401, nonce already used) and no session cookie was issued."
+      }
+    },
+    {
+      "id": "A5",
+      "title": "Compromised Manager key, contained by revocation",
+      "stride": "Elevation of privilege, Denial of service",
+      "source": "Architecture demo; review findings F5, F8; Phase 5 finding P5-1",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "mints a rogue clearance token to an accomplice",
+            "txHash": "0xcc9251c3685d8db36e90004b3e6d7a67fc57af5def14061fbea0a2fa32aa43d0",
+            "block": 98,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 341054
+          },
+          {
+            "actor": "admin",
+            "action": "revokeRole(Manager)",
+            "txHash": "0x345e8c79afc467e049d46f7e9f1d3f95f43145789410a4749576e0cfc9cee551",
+            "block": 99,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 85599
+          },
+          {
+            "actor": "admin",
+            "action": "revokeAsset(rogue token)",
+            "txHash": "0xccbccfa91ce7621743eb7a4750f4fac41f45ff4ae0d0bda1a5579dc813c27665",
+            "block": 100,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 77095
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "tries to mint again",
+            "txHash": "0xf47c1a96fc5f3f975679378745623820fb90a3b0cf7dda51a987a39db7c51d19",
+            "block": 101,
+            "status": "reverted",
+            "reason": "V0PlatformCore: caller is not ADMIN or MANAGER",
+            "gasUsed": 30218
+          },
+          {
+            "actor": "accomplice",
+            "action": "moves the revoked token with the standard ERC-721 transferFrom",
+            "txHash": "0xd07062a22f42d4e63165976d583eb870ea4815d46889fc01585ea2d49a4e62ec",
+            "block": 102,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 54528
+          }
+        ],
+        "attackSucceeded": true,
+        "summary": "revoked rogue token keeps moving",
+        "result": "Revoking the role stopped new mints, but there is no pause, and the revoked token still moved with the inherited transferFrom (no audit entry): revocation did not contain the rogue token."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "mints a rogue credential to an accomplice",
+            "txHash": "0x141c968696793f365d3f2c15bd0bc1c88330e8275e4727b964e618e48ec113fd",
+            "block": 117,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 303274
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "mints a rogue asset to the accomplice",
+            "txHash": "0xf51960cd5409f567bae58c2b6fad9a90f7f2293d9bc3e0afcdc24e5b3bd457a6",
+            "block": 118,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 287846
+          },
+          {
+            "actor": "admin",
+            "action": "pause(): the platform freezes in one transaction",
+            "txHash": "0x356e6e6bc727b3236eed1d7c901a75cd783ce7b7a3f5beae162cbea57d5af3b0",
+            "block": 119,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 94567
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "tries to mint while paused",
+            "txHash": "0x8c3a4b784c6ad09484bc10515219138673ed67de1f910e697d585880fac2fa4a",
+            "block": 120,
+            "status": "reverted",
+            "reason": "EnforcedPause()",
+            "gasUsed": 26470
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "tries to revoke a legitimate token while paused",
+            "txHash": "0x09571ea2e21768d2fc5d01a8eca2827f7916c80b08135c5fe3a5b57d7bee7739",
+            "block": 121,
+            "status": "reverted",
+            "reason": "PlatformCore: only the admin may revoke while paused",
+            "gasUsed": 29386
+          },
+          {
+            "actor": "admin",
+            "action": "revokeRole(Manager) while paused (P5-1)",
+            "txHash": "0x1bf6dddc0cf2ad63a14f177344498f56059f63bcb3c36cfa5237fe1a3e5f503d",
+            "block": 122,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 106526
+          },
+          {
+            "actor": "admin",
+            "action": "revokeToken(rogue credential) while paused",
+            "txHash": "0x3bc8b4619b87376e7fbf83fed82e9c1303a42eebe939485cdd46f9bdd4e4ef6a",
+            "block": 123,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 96039
+          },
+          {
+            "actor": "admin",
+            "action": "revokeToken(rogue asset) while paused",
+            "txHash": "0x1f20305bd32940a51b14d763c4f9c78d6852830604e5f6db46b1ba8b025779e9",
+            "block": 124,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 97082
+          },
+          {
+            "actor": "admin",
+            "action": "unpause()",
+            "txHash": "0xd48260082af07f08add9d99fb922e0fa69d5683e06a90c754827627cd38c7dfc",
+            "block": 125,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 72299
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "tries to mint after unpause",
+            "txHash": "0x0946e452b022d98bcb3facc41d3f16a078e1b16fff704c2fb809de57ec7b6798",
+            "block": 126,
+            "status": "reverted",
+            "reason": "PlatformCore: caller is not ADMIN or MANAGER",
+            "gasUsed": 35486
+          },
+          {
+            "actor": "accomplice",
+            "action": "tries transferFrom on the rogue asset",
+            "txHash": "0xb9841abb5f0a0f398b97b352e01191279c88b6c4696b7c941028c73cc8a3a965",
+            "block": 127,
+            "status": "reverted",
+            "reason": "AssetNFT: transfers only through PlatformCore",
+            "gasUsed": 26862
+          },
+          {
+            "actor": "accomplice",
+            "action": "tries requestTransfer on the rogue asset",
+            "txHash": "0xbcc0709e12de80a94d6e45aa6809f7d917b87d6554ca8261e7428a994c5d0922",
+            "block": 128,
+            "status": "reverted",
+            "reason": "AssetNFT: token is revoked",
+            "gasUsed": 50258
+          }
+        ],
+        "auditEntriesByStolenKey": 3,
+        "attackSucceeded": false,
+        "summary": "2 rogue mints before detection; contained while paused",
+        "result": "Two rogue tokens were minted before detection (prevention is impossible once a key is stolen). Pause froze the platform; the admin then revoked the role and both tokens while still paused, so the stolen key had no window. Every later attempt reverted, the rogue tokens are locked for good, and the audit trail lists all 3 actions taken with the stolen key."
+      }
+    },
+    {
+      "id": "A6",
+      "title": "Front-running a role revocation",
+      "stride": "Elevation of privilege",
+      "source": "Architecture demo; Eskandari et al. 2019 [P15]",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "admin",
+            "action": "sends revokeRole(Manager) with a normal 1 gwei tip",
+            "txHash": "0xcfc0915d1f730f008b1d9e2a491675c4410fef22e1225f956aab6c5c9b22dde5",
+            "block": 140,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "sees it in the pending block (seen) and sends a mint with a 50 gwei tip",
+            "txHash": "0x3b40014ecf6e7910e1351ca0f4c73d9781c5f334e660c0fe5c0bc85218c71575",
+            "block": 140,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "admin",
+            "action": "revokeAsset(rogue token) afterwards",
+            "txHash": "0x83a5eae9b811a54559f1b2b50a0ed8858aa4532d84186b5cc1aa0e1d806a0e32",
+            "block": 141,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 77095
+          },
+          {
+            "actor": "accomplice",
+            "action": "moves the revoked token with transferFrom",
+            "txHash": "0x1a0047238e7a3e9449ad35993d285b598c3da6652b744609472c18619a940f4c",
+            "block": 142,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 54528
+          }
+        ],
+        "frontRunLanded": true,
+        "attackSucceeded": true,
+        "summary": "front-run lands and the token keeps moving",
+        "result": "The attacker's mint was ordered before the revocation in the same block. The admin revoked the token, but it still moved with transferFrom: the front-run gain was kept."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "admin",
+            "action": "sends revokeRole(Manager) with a normal 1 gwei tip",
+            "txHash": "0x14790d40e6e6bfc72cb77e33eb6e2a2b26a02c2db1370a8763e2553e8a575d91",
+            "block": 157,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "attacker (stolen Manager key)",
+            "action": "sees it in the pending block (seen) and sends a mint with a 50 gwei tip",
+            "txHash": "0xde1c869783e19eb411592053b485933231b51302f47533703d962827a7858ec3",
+            "block": 157,
+            "status": "success",
+            "reason": null
+          },
+          {
+            "actor": "admin",
+            "action": "finds the rogue mint in the audit trail (same block, actor = revoked key) and revokes it",
+            "txHash": "0x970d112d9209ec1b085ba9940011c74802286a78b05000ff8ecc62b6edefa474",
+            "block": 158,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 93830
+          },
+          {
+            "actor": "accomplice",
+            "action": "tries transferFrom on the revoked credential",
+            "txHash": "0xee3cd1b84c2165b404687bced4b16be1868985717b4eb0cf4b05ddcc6fa6ebd9",
+            "block": 159,
+            "status": "reverted",
+            "reason": "AssetNFT: transfers only through PlatformCore",
+            "gasUsed": 26850
+          }
+        ],
+        "frontRunLanded": true,
+        "attackSucceeded": false,
+        "summary": "front-run still lands (residual risk); token revoked and frozen",
+        "result": "The front-run still landed: no contract can stop a transaction ordered before the revocation (residual risk). It was contained: the audit trail shows the mint by the revoked key in the revocation block, the admin revoked the token, and it can never move."
+      }
+    },
+    {
+      "id": "A7",
+      "title": "Tampered IPFS metadata caught by the on-chain hash",
+      "stride": "Tampering",
+      "source": "Architecture demo; review finding F9",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "mints a clearance token with tokenURI ipfs://mock-1",
+            "txHash": "0x860026468f75c4bd0613b5fbcbb24aff1cf8076a5dc02dd6a9f33c0718c65c37",
+            "block": 170,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 341066
+          }
+        ],
+        "storedFields": [
+          "name",
+          "description",
+          "assetType",
+          "ownerDID",
+          "mintedAt",
+          "mintedBy",
+          "revoked"
+        ],
+        "offchain": {
+          "original": "{\"name\":\"Clearance\",\"level\":1}",
+          "servedAfterTamper": "{\"name\":\"Clearance\",\"level\":5}",
+          "verdict": "accepted (nothing on-chain to compare with)"
+        },
+        "attackSucceeded": true,
+        "summary": "tampered file accepted",
+        "result": "The original contract stores name, description, assetType, ownerDID, mintedAt, mintedBy, revoked and a free-text tokenURI, but no hash. When the file behind it is changed from level 1 to level 5, nothing on-chain can show it: the tampered file is shown as genuine."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "manager",
+            "action": "mints a credential with its CID and keccak256 content hash",
+            "txHash": "0xf1129c9f5d6dd4d2803f5591ec0f76ddc9b907d8fc821eb49d3e1b688c9599c0",
+            "block": 183,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 303262
+          },
+          {
+            "actor": "verifier",
+            "action": "GET /api/public/tokens/0 before tampering",
+            "txHash": null,
+            "block": null,
+            "status": "success",
+            "reason": "metadataStatus = verified",
+            "http": 200
+          },
+          {
+            "actor": "verifier",
+            "action": "GET /api/public/tokens/0 after the stored file was edited",
+            "txHash": null,
+            "block": null,
+            "status": "rejected",
+            "reason": "metadataStatus = tampered",
+            "http": 200
+          }
+        ],
+        "attackSucceeded": false,
+        "summary": "detected as tampered",
+        "result": "The public verifier hashed the served file and compared it with the contentHash minted on-chain: \"verified\" before, \"tampered\" after the edit."
+      }
+    },
+    {
+      "id": "A8",
+      "title": "Moving someone else's token through the facade",
+      "stride": "Tampering, Elevation of privilege",
+      "source": "Review findings F2, F3, F16",
+      "vulnerable": {
+        "steps": [
+          {
+            "actor": "anyone",
+            "action": "registerIdentity() on PlatformCore, which registers a DID for PlatformCore itself (F2)",
+            "txHash": "0x709539e06d9b8b195a6175f9ebfe2bcba019f651f8663b844a0c96aaa9277333",
+            "block": 196,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 256098
+          },
+          {
+            "actor": "admin",
+            "action": "assignRole(PlatformCore, ADMIN), the original test fixture's workaround",
+            "txHash": "0x148977a81b6eefd7810bc344d572608354398eb100d8993c7408dcba2ae78b04",
+            "block": 197,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 103908
+          },
+          {
+            "actor": "attacker",
+            "action": "PlatformCore.transferAsset(victim's token, attacker)",
+            "txHash": "0xef782da8d2c040c9ad3dd80767bd1555fe504bc45af32df561c04a9198f1971e",
+            "block": 198,
+            "status": "success",
+            "reason": null,
+            "gasUsed": 119982
+          }
+        ],
+        "attackSucceeded": true,
+        "summary": "anyone moves anyone's token",
+        "result": "With the configuration the original tests used, anyone could move anyone's token: PlatformCore never checked that the caller owns it."
+      },
+      "fixed": {
+        "steps": [
+          {
+            "actor": "attacker",
+            "action": "requestTransfer(victim's token, attacker)",
+            "txHash": "0x8fb3da1eddcb33fdafaca94e020d7a46742ab4d94994ab63d97163e60d08adfd",
+            "block": 213,
+            "status": "reverted",
+            "reason": "AssetNFT: caller is not the token owner",
+            "gasUsed": 41904
+          },
+          {
+            "actor": "attacker",
+            "action": "approveTransfer(victim's token) with no role",
+            "txHash": "0xc660a158b862cf79d876e7455f13be9c5d3824c76b44cb228d7d5cf3ef377539",
+            "block": 214,
+            "status": "reverted",
+            "reason": "PlatformCore: caller is not ADMIN or MANAGER",
+            "gasUsed": 33153
+          },
+          {
+            "actor": "attacker",
+            "action": "transferFrom on AssetNFT",
+            "txHash": "0x56144ae1b1281b75afe2a0f9c4d6215711249c2f50dfc04016a6c19e0044c0dd",
+            "block": 215,
+            "status": "reverted",
+            "reason": "AssetNFT: transfers only through PlatformCore",
+            "gasUsed": 26838
+          }
+        ],
+        "attackSucceeded": false,
+        "summary": "blocked",
+        "result": "Every path reverted: only the owner can request a transfer, only a Manager or the Admin can approve it, and ERC-721 transfers are closed."
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+1799 invariant runs
+mints: 4544 successful calls, in 1520 runs
+approved transfers: 878 successful calls, in 638 runs
+token revocations: 1682 successful calls, in 1183 runs
+role grants: 1631 successful calls, in 1006 runs
+role revocations: 1024 successful calls, in 807 runs
+key rotations and role moves: 842 successful calls, in 656 runs
+DID revocations: 2633 successful calls, in 1402 runs
+admin handovers: 28 successful calls, in 28 runs
+pauses: 807 successful calls, in 758 runs

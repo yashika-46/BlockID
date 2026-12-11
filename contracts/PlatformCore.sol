@@ -23,10 +23,13 @@ import "./CredentialRegistry.sol";
  *        - token owner: request or cancel the transfer of an ASSET token;
  *        - nobody: transfer a CREDENTIAL token.
  *
- *      Pause stops onboarding, role changes, minting, transfers, token revocation and
- *      credential anchoring and revocation. It does
- *      not stop the admin handover, key rotation or guardian recovery, which are how the
- *      platform recovers from a compromised key, or unpause itself.
+ *      Pause stops onboarding, role grants, minting, transfers and credential anchoring,
+ *      and stops Managers from revoking anything. It does not stop the admin handover, key
+ *      rotation or guardian recovery, which are how the platform recovers from a compromised
+ *      key, or unpause itself. The Admin can still revoke roles, tokens and Verifiable
+ *      Credentials while paused (Phase 5, finding P5-1): those calls only remove privilege,
+ *      so the platform can be frozen first and cleaned up before it is unpaused, without
+ *      reopening a window for a compromised Manager key.
  */
 contract PlatformCore is Pausable {
     DIDRegistry public immutable didRegistry;
@@ -78,6 +81,16 @@ contract PlatformCore is Pausable {
 
     modifier onlyAdmin() {
         require(rbacManager.isAdmin(msg.sender), "PlatformCore: caller is not ADMIN");
+        _;
+    }
+
+    /// @dev Containment actions (revocations). Anyone allowed by the function may call it
+    ///      while the platform runs; while it is paused, only the Admin may, so a paused
+    ///      platform can still be cleaned up but a compromised Manager can do nothing.
+    modifier whenNotPausedOrAdmin() {
+        if (paused()) {
+            require(rbacManager.isAdmin(msg.sender), "PlatformCore: only the admin may revoke while paused");
+        }
         _;
     }
 
@@ -183,7 +196,7 @@ contract PlatformCore is Pausable {
         _audit(AuditAction.ROLE_ASSIGNED, subject, NO_TOKEN, rbacManager.roleName(role));
     }
 
-    function revokeRole(address subject) external whenNotPaused {
+    function revokeRole(address subject) external whenNotPausedOrAdmin {
         RBACManager.Role role = rbacManager.getRoleInfo(subject).role;
         rbacManager.revokeRole(msg.sender, subject);
         _audit(
@@ -290,7 +303,7 @@ contract PlatformCore is Pausable {
     }
 
     /// @dev Flags a token as revoked. It is never burned, so its history stays.
-    function revokeToken(uint256 tokenId) external whenNotPaused onlyManager {
+    function revokeToken(uint256 tokenId) external whenNotPausedOrAdmin onlyManager {
         address owner = assetNFT.ownerOf(tokenId);
         assetNFT.revoke(tokenId, msg.sender);
         _audit(AuditAction.TOKEN_REVOKED, owner, tokenId, "Token revoked");
@@ -322,7 +335,7 @@ contract PlatformCore is Pausable {
 
     /// @dev Revokes an anchored credential for good. Like revokeToken, any Manager or the
     ///      Admin may do it, so a credential can be withdrawn even if its issuer has left.
-    function revokeCredential(bytes32 credentialHash) external whenNotPaused onlyManager {
+    function revokeCredential(bytes32 credentialHash) external whenNotPausedOrAdmin onlyManager {
         CredentialRegistry.Record memory r = credentialRegistry.getRecord(credentialHash);
         credentialRegistry.revoke(credentialHash, msg.sender);
         address holder = didRegistry.controllerOf(r.subject);

@@ -1,0 +1,48 @@
+
+contracts/RBACManager.sol
+   81:5   warning  GC: [acceptAfter] on Event [AdminTransferStarted] could be Indexed                  gas-indexed-events
+   87:5   warning  GC: [timestamp] on Event [AdminTransferred] could be Indexed                        gas-indexed-events
+  216:17  warning  GC: Non strict inequality found. Try converting to a strict one                     gas-strict-inequalities
+  317:34  warning  GC: For [ r ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+
+contracts/PlatformCore.sol
+  416:25  warning  GC: For [ _auditCounter ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+  432:46  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas              gas-increment-by-one
+
+contracts/DIDRegistry.sol
+   66:5   warning  GC: [timestamp] on Event [DIDRegistered] could be Indexed                                        gas-indexed-events
+   67:5   warning  GC: [timestamp] on Event [DIDUpdated] could be Indexed                                           gas-indexed-events
+   68:5   warning  GC: [timestamp] on Event [DIDRevoked] could be Indexed                                           gas-indexed-events
+  179:9   warning  GC: For [ _recoveryRound ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+  220:51  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas               gas-increment-by-one
+  224:40  warning  GC: For [ j ] variable, increment/decrement by 1 using: [ ++variable ] to save gas               gas-increment-by-one
+  229:9   warning  GC: For [ _recoveryRound ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+  256:13  warning  GC: Non strict inequality found. Try converting to a strict one                                  gas-strict-inequalities
+  259:13  warning  GC: For [ _recoveryRound ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+  368:44  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas               gas-increment-by-one
+  389:50  warning  GC: For [ len ] variable, increment/decrement by 1 using: [ ++variable ] to save gas             gas-increment-by-one
+  394:38  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas               gas-increment-by-one
+  406:46  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas               gas-increment-by-one
+
+contracts/CredentialRegistry.sol
+  49:5  warning  GC: [timestamp] on Event [CredentialRevoked] could be Indexed                                   gas-indexed-events
+  92:9  warning  GC: For [ anchoredCount ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+
+contracts/AssetNFT.sol
+    8:5   warning  GC: [tokenId] on Event [Locked] could be Indexed                                               gas-indexed-events
+    9:5   warning  GC: [tokenId] on Event [Unlocked] could be Indexed                                             gas-indexed-events
+   66:5   warning  GC: [revokedBy] on Event [TokenRevoked] could be Indexed                                       gas-indexed-events
+   66:5   warning  GC: [timestamp] on Event [TokenRevoked] could be Indexed                                       gas-indexed-events
+  111:19  warning  GC: For [ _nextTokenId ] variable, increment/decrement by 1 using: [ ++variable ] to save gas  gas-increment-by-one
+  239:62  warning  GC: For [ i ] variable, increment/decrement by 1 using: [ ++variable ] to save gas             gas-increment-by-one
+  241:21  warning  GC: For [ idx ] variable, increment/decrement by 1 using: [ ++variable ] to save gas           gas-increment-by-one
+
+✖ 28 problems (0 errors, 28 warnings)
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ===>      NEW  500+ Formal Verification security checks → Free scan: https://bit.ly/dowsers     <=== │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ===>  Smart contract Audits by Protofire  |  Book a https://calendly.com/vitaliy-chernov/30min  <=== │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+

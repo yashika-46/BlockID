@@ -1,0 +1,397 @@
+{
+  "success": true,
+  "error": null,
+  "count": 65,
+  "results": [
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "description": "DIDRegistry.registerDID(address,string,string) (contracts/DIDRegistry.sol#123-153) uses a dangerous strict equality:\n\t- require(bool,string)(_documents[subject].createdAt == 0,DIDRegistry: DID collision) (contracts/DIDRegistry.sol#135)"
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "description": "RBACManager.hasActiveRole(address,RBACManager.Role) (contracts/RBACManager.sol#258-260) uses a dangerous strict equality:\n\t- role != Role.NONE && _effective(subject) && _roles[subject].role == role (contracts/RBACManager.sol#259)"
+    },
+    {
+      "check": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):\n\tExternal calls:\n\t- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)\n\t- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#190)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#191)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\tPlatformCore._auditCounter (contracts/PlatformCore.sol#80) can be used in cross function reentrancies:\n\t- PlatformCore._auditWithDid(PlatformCore.AuditAction,address,address,uint256,string,string) (contracts/PlatformCore.sol#408-417)"
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "RBACManager._setRole(address,RBACManager.Role,address) (contracts/RBACManager.sol#309-319) ignores return value by _members[r].remove(subject) (contracts/RBACManager.sol#317)"
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "RBACManager._clearRole(address) (contracts/RBACManager.sol#321-324) ignores return value by _members[uint8(_roles[subject].role)].remove(subject) (contracts/RBACManager.sol#323)"
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "RBACManager._setRole(address,RBACManager.Role,address) (contracts/RBACManager.sol#309-319) ignores return value by _members[uint8(role)].add(subject) (contracts/RBACManager.sol#318)"
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "description": "PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303) ignores return value by assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.beginAdminTransfer(address) (contracts/PlatformCore.sol#233-236):\n\tExternal calls:\n\t- rbacManager.beginAdminTransfer(msg.sender,newAdmin) (contracts/PlatformCore.sol#234)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ADMIN_TRANSFER_STARTED,newAdmin,NO_TOKEN,Admin handover started) (contracts/PlatformCore.sol#235)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeToken(uint256) (contracts/PlatformCore.sol#306-310):\n\tExternal calls:\n\t- assetNFT.revoke(tokenId,msg.sender) (contracts/PlatformCore.sol#308)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.TOKEN_REVOKED,owner,tokenId,Token revoked) (contracts/PlatformCore.sol#309)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.requestTransfer(uint256,address) (contracts/PlatformCore.sol#282-287):\n\tExternal calls:\n\t- assetNFT.requestTransfer(msg.sender,tokenId,to) (contracts/PlatformCore.sol#285)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.TRANSFER_REQUESTED,to,tokenId,Transfer requested by owner) (contracts/PlatformCore.sol#286)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.registerIdentity(string,string) (contracts/PlatformCore.sol#114-120):\n\tExternal calls:\n\t- didRegistry.registerDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#118)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.DID_REGISTERED,msg.sender,NO_TOKEN,Identity registered) (contracts/PlatformCore.sol#119)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.mintAsset(address,string,bytes32) (contracts/PlatformCore.sol#271-279):\n\tExternal calls:\n\t- tokenId = _mint(to,AssetNFT.TokenType.ASSET,cid,contentHash) (contracts/PlatformCore.sol#277)\n\t\t- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ASSET_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#278)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.acceptAdminTransfer() (contracts/PlatformCore.sol#244-252):\n\tExternal calls:\n\t- previous = rbacManager.acceptAdminTransfer(msg.sender) (contracts/PlatformCore.sol#245)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ADMIN_TRANSFERRED,msg.sender,NO_TOKEN,string.concat(Admin seat taken over from ,_toHex(previous))) (contracts/PlatformCore.sol#246-251)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeCredential(bytes32) (contracts/PlatformCore.sol#338-350):\n\tExternal calls:\n\t- credentialRegistry.revoke(credentialHash,msg.sender) (contracts/PlatformCore.sol#340)\n\tState variables written after the call(s):\n\t- _auditWithDid(AuditAction.VC_REVOKED,msg.sender,holder,NO_TOKEN,didRegistry.getDIDDocument(holder).did,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#342-349)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.rotateKey(address,string) (contracts/PlatformCore.sol#138-149):\n\tExternal calls:\n\t- didRegistry.rotateKey(msg.sender,newController,newPublicKey) (contracts/PlatformCore.sol#140)\n\tState variables written after the call(s):\n\t- _auditWithDid(AuditAction.KEY_ROTATED,msg.sender,newController,NO_TOKEN,did,Key rotated; old key retired) (contracts/PlatformCore.sol#141-148)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.approveRecovery(address,address) (contracts/PlatformCore.sol#158-169):\n\tExternal calls:\n\t- recovered = didRegistry.approveRecovery(msg.sender,identity,newController) (contracts/PlatformCore.sol#159)\n\tState variables written after the call(s):\n\t- _auditWithDid(AuditAction.DID_RECOVERED,msg.sender,newController,NO_TOKEN,did,Recovered by guardians; old key retired) (contracts/PlatformCore.sol#161-168)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t- _auditWithDid(AuditAction.RECOVERY_APPROVED,msg.sender,newController,NO_TOKEN,did,Guardian approved recovery) (contracts/PlatformCore.sol#161-168)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeIdentity() (contracts/PlatformCore.sol#131-136):\n\tExternal calls:\n\t- didRegistry.revokeDID(msg.sender) (contracts/PlatformCore.sol#134)\n\tState variables written after the call(s):\n\t- _auditWithDid(AuditAction.DID_REVOKED,msg.sender,msg.sender,NO_TOKEN,did,Identity revoked) (contracts/PlatformCore.sol#135)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.assignRole(address,RBACManager.Role) (contracts/PlatformCore.sol#194-197):\n\tExternal calls:\n\t- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#195)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#196)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.mintCredential(address,string,bytes32) (contracts/PlatformCore.sol#260-268):\n\tExternal calls:\n\t- tokenId = _mint(to,AssetNFT.TokenType.CREDENTIAL,cid,contentHash) (contracts/PlatformCore.sol#266)\n\t\t- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.CREDENTIAL_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#267)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeRole(address) (contracts/PlatformCore.sol#199-208):\n\tExternal calls:\n\t- rbacManager.revokeRole(msg.sender,subject) (contracts/PlatformCore.sol#201)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_REVOKED,subject,NO_TOKEN,string.concat(rbacManager.roleName(role), revoked)) (contracts/PlatformCore.sol#202-207)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.setGuardians(address[]) (contracts/PlatformCore.sol#151-154):\n\tExternal calls:\n\t- didRegistry.setGuardians(msg.sender,guardians) (contracts/PlatformCore.sol#152)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.GUARDIANS_SET,msg.sender,NO_TOKEN,Recovery guardians set) (contracts/PlatformCore.sol#153)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.cancelTransfer(uint256) (contracts/PlatformCore.sol#289-292):\n\tExternal calls:\n\t- to = assetNFT.cancelTransfer(msg.sender,tokenId) (contracts/PlatformCore.sol#290)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.TRANSFER_CANCELED,to,tokenId,Transfer request canceled) (contracts/PlatformCore.sol#291)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.updateIdentity(string,string) (contracts/PlatformCore.sol#122-128):\n\tExternal calls:\n\t- didRegistry.updateDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#126)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.DID_UPDATED,msg.sender,NO_TOKEN,DID document updated) (contracts/PlatformCore.sol#127)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.cancelAdminTransfer() (contracts/PlatformCore.sol#238-242):\n\tExternal calls:\n\t- rbacManager.cancelAdminTransfer(msg.sender) (contracts/PlatformCore.sol#240)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ADMIN_TRANSFER_CANCELED,canceled,NO_TOKEN,Admin handover canceled) (contracts/PlatformCore.sol#241)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):\n\tExternal calls:\n\t- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.DID_REGISTERED,subject,NO_TOKEN,Identity registered by onboarding) (contracts/PlatformCore.sol#188)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.reclaimRole(address) (contracts/PlatformCore.sol#215-227):\n\tExternal calls:\n\t- rbacManager.moveRole(oldController,newController) (contracts/PlatformCore.sol#220)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.ROLE_MOVED,newController,NO_TOKEN,string.concat(rbacManager.roleName(role), moved from retired key)) (contracts/PlatformCore.sol#221-226)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303):\n\tExternal calls:\n\t- assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.TRANSFER_APPROVED,to,tokenId,Transfer approved and completed) (contracts/PlatformCore.sol#302)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.anchorCredential(bytes32,address) (contracts/PlatformCore.sol#324-334):\n\tExternal calls:\n\t- credentialRegistry.anchor(credentialHash,didRegistry.identityOf(msg.sender),msg.sender,didRegistry.identityOf(subject)) (contracts/PlatformCore.sol#327-332)\n\tState variables written after the call(s):\n\t- _audit(AuditAction.VC_ANCHORED,subject,NO_TOKEN,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#333)\n\t\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.registerIdentity(string,string) (contracts/PlatformCore.sol#114-120):\n\tExternal calls:\n\t- didRegistry.registerDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#118)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.DID_REGISTERED,msg.sender,NO_TOKEN,Identity registered) (contracts/PlatformCore.sol#119)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.approveTransfer(uint256) (contracts/PlatformCore.sol#296-303):\n\tExternal calls:\n\t- assetNFT.approveTransfer(tokenId,msg.sender) (contracts/PlatformCore.sol#301)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.TRANSFER_APPROVED,to,tokenId,Transfer approved and completed) (contracts/PlatformCore.sol#302)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.rotateKey(address,string) (contracts/PlatformCore.sol#138-149):\n\tExternal calls:\n\t- didRegistry.rotateKey(msg.sender,newController,newPublicKey) (contracts/PlatformCore.sol#140)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _auditWithDid(AuditAction.KEY_ROTATED,msg.sender,newController,NO_TOKEN,did,Key rotated; old key retired) (contracts/PlatformCore.sol#141-148)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeToken(uint256) (contracts/PlatformCore.sol#306-310):\n\tExternal calls:\n\t- assetNFT.revoke(tokenId,msg.sender) (contracts/PlatformCore.sol#308)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.TOKEN_REVOKED,owner,tokenId,Token revoked) (contracts/PlatformCore.sol#309)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.requestTransfer(uint256,address) (contracts/PlatformCore.sol#282-287):\n\tExternal calls:\n\t- assetNFT.requestTransfer(msg.sender,tokenId,to) (contracts/PlatformCore.sol#285)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.TRANSFER_REQUESTED,to,tokenId,Transfer requested by owner) (contracts/PlatformCore.sol#286)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.updateIdentity(string,string) (contracts/PlatformCore.sol#122-128):\n\tExternal calls:\n\t- didRegistry.updateDID(msg.sender,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#126)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.DID_UPDATED,msg.sender,NO_TOKEN,DID document updated) (contracts/PlatformCore.sol#127)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.setGuardians(address[]) (contracts/PlatformCore.sol#151-154):\n\tExternal calls:\n\t- didRegistry.setGuardians(msg.sender,guardians) (contracts/PlatformCore.sol#152)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.GUARDIANS_SET,msg.sender,NO_TOKEN,Recovery guardians set) (contracts/PlatformCore.sol#153)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.mintAsset(address,string,bytes32) (contracts/PlatformCore.sol#271-279):\n\tExternal calls:\n\t- tokenId = _mint(to,AssetNFT.TokenType.ASSET,cid,contentHash) (contracts/PlatformCore.sol#277)\n\t\t- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ASSET_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#278)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):\n\tExternal calls:\n\t- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)\n\t- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#190)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#191)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeRole(address) (contracts/PlatformCore.sol#199-208):\n\tExternal calls:\n\t- rbacManager.revokeRole(msg.sender,subject) (contracts/PlatformCore.sol#201)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ROLE_REVOKED,subject,NO_TOKEN,string.concat(rbacManager.roleName(role), revoked)) (contracts/PlatformCore.sol#202-207)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.mintCredential(address,string,bytes32) (contracts/PlatformCore.sol#260-268):\n\tExternal calls:\n\t- tokenId = _mint(to,AssetNFT.TokenType.CREDENTIAL,cid,contentHash) (contracts/PlatformCore.sol#266)\n\t\t- assetNFT.mint(to,tokenType,cid,contentHash,msg.sender) (contracts/PlatformCore.sol#390)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.CREDENTIAL_MINTED,to,tokenId,cid) (contracts/PlatformCore.sol#267)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.reclaimRole(address) (contracts/PlatformCore.sol#215-227):\n\tExternal calls:\n\t- rbacManager.moveRole(oldController,newController) (contracts/PlatformCore.sol#220)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ROLE_MOVED,newController,NO_TOKEN,string.concat(rbacManager.roleName(role), moved from retired key)) (contracts/PlatformCore.sol#221-226)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.cancelTransfer(uint256) (contracts/PlatformCore.sol#289-292):\n\tExternal calls:\n\t- to = assetNFT.cancelTransfer(msg.sender,tokenId) (contracts/PlatformCore.sol#290)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.TRANSFER_CANCELED,to,tokenId,Transfer request canceled) (contracts/PlatformCore.sol#291)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.cancelAdminTransfer() (contracts/PlatformCore.sol#238-242):\n\tExternal calls:\n\t- rbacManager.cancelAdminTransfer(msg.sender) (contracts/PlatformCore.sol#240)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ADMIN_TRANSFER_CANCELED,canceled,NO_TOKEN,Admin handover canceled) (contracts/PlatformCore.sol#241)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.acceptAdminTransfer() (contracts/PlatformCore.sol#244-252):\n\tExternal calls:\n\t- previous = rbacManager.acceptAdminTransfer(msg.sender) (contracts/PlatformCore.sol#245)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ADMIN_TRANSFERRED,msg.sender,NO_TOKEN,string.concat(Admin seat taken over from ,_toHex(previous))) (contracts/PlatformCore.sol#246-251)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.anchorCredential(bytes32,address) (contracts/PlatformCore.sol#324-334):\n\tExternal calls:\n\t- credentialRegistry.anchor(credentialHash,didRegistry.identityOf(msg.sender),msg.sender,didRegistry.identityOf(subject)) (contracts/PlatformCore.sol#327-332)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.VC_ANCHORED,subject,NO_TOKEN,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#333)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.approveRecovery(address,address) (contracts/PlatformCore.sol#158-169):\n\tExternal calls:\n\t- recovered = didRegistry.approveRecovery(msg.sender,identity,newController) (contracts/PlatformCore.sol#159)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _auditWithDid(AuditAction.RECOVERY_APPROVED,msg.sender,newController,NO_TOKEN,did,Guardian approved recovery) (contracts/PlatformCore.sol#161-168)\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _auditWithDid(AuditAction.DID_RECOVERED,msg.sender,newController,NO_TOKEN,did,Recovered by guardians; old key retired) (contracts/PlatformCore.sol#161-168)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeCredential(bytes32) (contracts/PlatformCore.sol#338-350):\n\tExternal calls:\n\t- credentialRegistry.revoke(credentialHash,msg.sender) (contracts/PlatformCore.sol#340)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _auditWithDid(AuditAction.VC_REVOKED,msg.sender,holder,NO_TOKEN,didRegistry.getDIDDocument(holder).did,_bytes32ToHex(credentialHash)) (contracts/PlatformCore.sol#342-349)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.onboardUser(address,RBACManager.Role,string,string) (contracts/PlatformCore.sol#177-192):\n\tExternal calls:\n\t- didRegistry.registerDID(subject,publicKey,serviceEndpoint) (contracts/PlatformCore.sol#187)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.DID_REGISTERED,subject,NO_TOKEN,Identity registered by onboarding) (contracts/PlatformCore.sol#188)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.revokeIdentity() (contracts/PlatformCore.sol#131-136):\n\tExternal calls:\n\t- didRegistry.revokeDID(msg.sender) (contracts/PlatformCore.sol#134)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _auditWithDid(AuditAction.DID_REVOKED,msg.sender,msg.sender,NO_TOKEN,did,Identity revoked) (contracts/PlatformCore.sol#135)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.beginAdminTransfer(address) (contracts/PlatformCore.sol#233-236):\n\tExternal calls:\n\t- rbacManager.beginAdminTransfer(msg.sender,newAdmin) (contracts/PlatformCore.sol#234)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ADMIN_TRANSFER_STARTED,newAdmin,NO_TOKEN,Admin handover started) (contracts/PlatformCore.sol#235)"
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "Reentrancy in PlatformCore.assignRole(address,RBACManager.Role) (contracts/PlatformCore.sol#194-197):\n\tExternal calls:\n\t- rbacManager.assignRole(msg.sender,subject,role) (contracts/PlatformCore.sol#195)\n\tEvent emitted after the call(s):\n\t- AuditEntry(_auditCounter ++,action,actor,subject,tokenId,did,details,block.timestamp) (contracts/PlatformCore.sol#416)\n\t\t- _audit(AuditAction.ROLE_ASSIGNED,subject,NO_TOKEN,rbacManager.roleName(role)) (contracts/PlatformCore.sol#196)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "AssetNFT.revoke(uint256,address) (contracts/AssetNFT.sol#128-138) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(! info.revoked,AssetNFT: already revoked) (contracts/AssetNFT.sol#131)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "CredentialRegistry.revoke(bytes32,address) (contracts/CredentialRegistry.sol#96-103) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(r.anchoredAt != 0,CredentialRegistry: unknown credential) (contracts/CredentialRegistry.sol#98)\n\t- require(bool,string)(r.revokedAt == 0,CredentialRegistry: already revoked) (contracts/CredentialRegistry.sol#99)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "DIDRegistry._isActiveController(address) (contracts/DIDRegistry.sol#361-364) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- identity != address(0) && _documents[identity].active (contracts/DIDRegistry.sol#363)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager.acceptAdminTransfer(address) (contracts/RBACManager.sol#211-241) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(block.timestamp >= pendingAdminAcceptAfter,RBACManager: admin transfer delay not over) (contracts/RBACManager.sol#216)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "AssetNFT._requireTransferable(uint256) (contracts/AssetNFT.sol#251-255) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(info.tokenType == TokenType.ASSET,AssetNFT: credentials are soulbound) (contracts/AssetNFT.sol#253)\n\t- require(bool,string)(! info.revoked,AssetNFT: token is revoked) (contracts/AssetNFT.sol#254)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "DIDRegistry.approveRecovery(address,address,address) (contracts/DIDRegistry.sol#240-264) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(doc.active,DIDRegistry: DID not active) (contracts/DIDRegistry.sol#246)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager.hasActiveRole(address,RBACManager.Role) (contracts/RBACManager.sol#258-260) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- role != Role.NONE && _effective(subject) && _roles[subject].role == role (contracts/RBACManager.sol#259)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "CredentialRegistry.isAnchored(bytes32) (contracts/CredentialRegistry.sol#115-117) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- _records[credentialHash].anchoredAt != 0 (contracts/CredentialRegistry.sol#116)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager._isAdmin(address) (contracts/RBACManager.sol#326-328) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- subject == admin && _roles[subject].active && ! didRegistry.isRetired(subject) (contracts/RBACManager.sol#327)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager.moveRole(address,address) (contracts/RBACManager.sol#167-184) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_roles[from].active,RBACManager: source has no active role) (contracts/RBACManager.sol#172)\n\t- require(bool,string)(! _roles[to].active,RBACManager: target already has a role) (contracts/RBACManager.sol#173)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "CredentialRegistry.anchor(bytes32,address,address,address) (contracts/CredentialRegistry.sol#75-94) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_records[credentialHash].anchoredAt == 0,CredentialRegistry: already anchored) (contracts/CredentialRegistry.sol#82)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "DIDRegistry.registerDID(address,string,string) (contracts/DIDRegistry.sol#123-153) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_documents[subject].createdAt == 0,DIDRegistry: DID collision) (contracts/DIDRegistry.sol#135)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager.canManageRole(address,RBACManager.Role) (contracts/RBACManager.sol#272-276) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- role == Role.USER && hasActiveRole(actor,Role.MANAGER) (contracts/RBACManager.sol#275)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "RBACManager.revokeRole(address,address) (contracts/RBACManager.sol#146-160) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_roles[subject].active,RBACManager: subject has no active role) (contracts/RBACManager.sol#148)"
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "description": "DIDRegistry._moveControl(address,address) (contracts/DIDRegistry.sol#343-359) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(_documents[newController].createdAt == 0,DIDRegistry: new controller named a DID) (contracts/DIDRegistry.sol#349)"
+    }
+  ]
+}

@@ -38,7 +38,8 @@ Every single action — registering an identity, assigning a role, minting an as
 |-------|-----------|---------|
 | Smart Contracts | Solidity 0.8.x | Business logic on the blockchain |
 | Blockchain (local) | Hardhat Network | Local Ethereum node for development |
-| Contract and API Testing | Hardhat + Chai + Supertest | 180 tests, including a real Safe 2-of-3 |
+| Contract and API Testing | Hardhat + Chai + Supertest | 194 tests, including a real Safe 2-of-3 and 8 attack demos |
+| Security tooling | Slither, Mythril, Solhint, solidity-coverage, Foundry | Static analysis, fuzzing and invariants (Phase 5) |
 | Frontend | React 18 + Vite | User interface |
 | Web3 Library | ethers.js v6 | Connects frontend to blockchain |
 | Wallet | MetaMask | Signs transactions with your private key |
@@ -299,7 +300,26 @@ To verify all smart contract logic works correctly:
 npx hardhat test
 ```
 
-Expected output: **180 passing** (127 contract tests and 53 backend tests in `test/backend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the four base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
+Expected output: **194 passing** (141 contract tests, including the 10 Phase 5 attack-demo tests, and 53 backend tests in `test/backend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the four base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
+
+---
+
+## Phase 5: Security evidence
+
+Every claim in the threat model now has tool evidence or an attack demo behind it. The write-up for the thesis is [docs/phase5/security-evidence.md](docs/phase5/security-evidence.md).
+
+| Command | What it does |
+|---------|--------------|
+| `npm run attacks` | Runs 8 attacks twice: on the original code (commit `e40dd55`, kept in `contracts/attack-lab/v0`) and on the fixed code. Writes `docs/phase5/attack-results.md` with every transaction hash. |
+| `npm run gas` | Gas per operation, in `docs/phase5/gas-report.md` |
+| `npm run coverage` | solidity-coverage |
+| `npm run lint:sol` | Solhint |
+| `npm run slither` | Slither (needs `pip install slither-analyzer`) |
+| `npm run setup:forge` then `npm run test:forge` | Foundry fuzz and invariant tests (needs [Foundry](https://book.getfoundry.sh/getting-started/installation)) |
+| `npm run test:mutants` | Plants known bugs and checks the invariants catch them |
+| `npm run security` | All of the above, raw output into `docs/phase5/tool-output/` (Git Bash or WSL on Windows) |
+
+`contracts/attack-lab/` holds deliberately vulnerable code for the demos. It is compiled but never deployed by any script.
 
 ---
 
@@ -418,7 +438,8 @@ See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of 
 | Tamper-proof records | Blockchain state is immutable; events cannot be deleted |
 | Cryptographic identity | DID is derived from your wallet's secp256k1 key pair |
 | Enforced access control | Solidity modifiers reject unauthorized calls at the EVM level |
-| No audit bypass | Base contracts accept writes only from PlatformCore, which logs every action |
+| No audit bypass | Base contracts accept writes only from PlatformCore, which logs every action (demo A2, Foundry invariant) |
+| Compromise containment | Pause, then the Admin revokes a stolen key's role and tokens while paused (demo A5) |
 | Non-tradable credentials | Credentials are soulbound (ERC-5192); assets move only with Manager approval |
 | Non-repudiation | Every transaction is signed by the sender's private key |
 | Complete audit trail | On-chain events are permanent and publicly verifiable |
