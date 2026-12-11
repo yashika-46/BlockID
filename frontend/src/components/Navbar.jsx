@@ -22,7 +22,7 @@ const NAV = [
 export default function Navbar() {
   const { account, disconnect } = useWallet()
   const { role } = useRole()
-  const { signedIn, signOut } = useAuth()
+  const { signedIn, signOut, session } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
 
@@ -31,8 +31,8 @@ export default function Navbar() {
     ? NAV.filter(n => n.roles.includes(role))
     : NAV.filter(n => n.to === '/verify')
 
-  // Signing out also lets go of the wallet and returns to the role chooser, so the next
-  // login starts with "which role?" and a fresh MetaMask account pick.
+  // Signing out also lets go of the wallet and returns to the login page, so the next
+  // login starts again from "enter your DID".
   const logOut = async () => { await signOut(); disconnect(); navigate('/', { replace: true }) }
 
   return (
@@ -59,8 +59,8 @@ export default function Navbar() {
         {account && signedIn ? (
           <div className="flex items-center gap-3 shrink-0">
             <span className={ROLE_BADGE[role]}>{ROLE_NAME[role]}</span>
-            <span className="text-gray-400 text-sm font-mono">{shortenAddress(account)}</span>
-            <button onClick={logOut} className="btn-secondary text-sm py-1" title="End the session and go back to the role chooser">Sign out</button>
+            <span className="text-gray-400 text-sm font-mono" title={session?.did || account}>{shortenAddress(account)}</span>
+            <button onClick={logOut} className="btn-secondary text-sm py-1" title="End the session and go back to the login page">Sign out</button>
           </div>
         ) : (
           <Link to="/" className="btn-primary text-sm py-1">Log in</Link>

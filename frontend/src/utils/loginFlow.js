@@ -1,74 +1,85 @@
 /**
- * The role-first login flow, kept free of React so it can be unit-tested
+ * The DID login flow, kept free of React so it can be unit-tested
  * (test/frontend/LoginFlow.test.js).
  *
- * The person first says which role they want to log in as, then picks an account in
- * MetaMask. The choice only decides what the login page offers: whether sign-in is allowed
- * is decided by the account's role and DID as read from the chain, and the backend reads
- * the role from the chain again on every request. The UI choice is never used to authorize.
+ * The person types their DID. The page resolves it on-chain, shows the DID's role, and checks
+ * that the account selected in MetaMask is the DID's current controller. Only then can they
+ * sign in: MetaMask signs a login message that names the DID, and the backend checks the
+ * signature and resolves the DID on-chain again. Nothing typed here authorizes anything: the
+ * role always comes from the chain, at sign-in and on every request.
  */
 
 // Same numbers as ROLE in utils/contracts.js and RBACManager.Role on chain.
 export const ROLE = { ADMIN: 0, MANAGER: 1, AUDITOR: 2, USER: 3, NONE: 4 }
 const ROLE_LABEL = { 0: 'Admin', 1: 'Manager', 2: 'Auditor', 3: 'User', 4: 'no role' }
 
-/** The choices on the first screen, in the order they are shown. */
-export const LOGIN_CHOICES = [
-  { key: 'ADMIN', role: ROLE.ADMIN, title: 'Admin', icon: '👑', desc: 'Grants and revokes roles, manages the platform' },
-  { key: 'MANAGER', role: ROLE.MANAGER, title: 'Manager', icon: '🗂️', desc: 'Mints assets, issues credentials, manages access' },
-  { key: 'AUDITOR', role: ROLE.AUDITOR, title: 'Auditor', icon: '🔎', desc: 'Reads the on-chain audit trail' },
-  { key: 'USER', role: ROLE.USER, title: 'User', icon: '🙋', desc: 'Holds assets, credentials and a private vault' },
-  { key: 'NEW', role: ROLE.NONE, title: 'New user', icon: '✨', desc: 'A wallet with no DID yet: register one, then sign in' },
-]
-
-export const choiceByKey = key => LOGIN_CHOICES.find(c => c.key === key) || null
-
 export const roleLabel = role => ROLE_LABEL[role] ?? 'unknown role'
 
-const short = a => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : 'This account')
+export const shortAddress = a => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '')
+
+const ADDRESS = /^0x[0-9a-f]{40}$/
+const DID_ETHR = /^did:ethr:(?:([^:]+):)?(0x[0-9a-f]{40})$/
 
 /**
- * Compares the chosen role with what the chain says about the picked account.
- *   match      the account holds the chosen role and may sign in
- *   register   "New user" was chosen and the account has no DID: register one first
- *   no-did     the account holds the chosen role but has no active DID, so it cannot sign in
- *   mismatch   the account holds another role
- * `message` explains the result in plain words; `actual` is the account's on-chain role.
+ * Turns what the person typed into the DID string stored on-chain, or explains what is wrong.
+ * `prefix` is this deployment's "did:ethr:<network>:" (DIDRegistry.didPrefix()).
+ *   - letter case and surrounding spaces do not matter (DIDs are stored in lowercase)
+ *   - "did:ethr:0x<address>" without a network gets this deployment's network
+ *   - a DID for another network, a bare address, or anything else is refused with a reason
+ * Returns { did } or { error }.
  */
-export function checkRoleChoice({ choice, role, hasDID, account }) {
-  const who = short(account)
-  const actual = role
-  const canSignIn = hasDID || role === ROLE.ADMIN
+export function normaliseDidInput(input, prefix) {
+  const text = String(input ?? '').trim().toLowerCase()
+  const example = `${prefix || 'did:ethr:'}0x…`
+  if (!text) return { error: 'Enter your DID.' }
+  if (ADDRESS.test(text)) {
+    return { error: `That is a wallet address, not a DID. Enter your DID; it looks like ${example}` }
+  }
+  const m = DID_ETHR.exec(text)
+  if (!m) return { error: `That is not a DID. A BlockID DID looks like ${example}` }
+  const [, network, address] = m
+  const did = network ? text : `${prefix || 'did:ethr:'}${address}`
+  if (prefix && !did.startsWith(prefix)) {
+    return { error: `That DID belongs to another network (${network || 'mainnet'}). This app uses DIDs that start with ${prefix}` }
+  }
+  return { did }
+}
 
-  if (choice.key === 'NEW') {
-    if (role === ROLE.NONE && !hasDID) {
-      return { status: 'register', actual, message: `${who} has no DID yet. Register one below (one transaction), then sign in.` }
-    }
-    if (role === ROLE.NONE && hasDID) {
-      return { status: 'match', actual, message: `${who} has a DID and no role yet. You can sign in; an Admin can give it a role later.` }
-    }
+/**
+ * Decides what the login page offers once the DID is resolved.
+ *   resolved  { did, active, controller, role } read from the chain
+ *   account   the account selected in MetaMask, or null when MetaMask is not connected
+ * Returns { status, message }:
+ *   not-found  no active DID with that name (typo, never registered, or revoked)
+ *   connect    MetaMask is not connected yet: connect the DID's account
+ *   switch     MetaMask has another account selected: switch to the DID's controller
+ *   match      the selected account controls the DID: Sign in is allowed
+ */
+export function checkDidLogin({ resolved, account }) {
+  if (!resolved?.active) {
     return {
-      status: 'mismatch', actual,
-      message: `${who} is not a new user: it holds the ${roleLabel(role)} role. Pick another account, or go back and choose ${roleLabel(role)}.`,
+      status: 'not-found',
+      message: `There is no active DID ${resolved?.did || 'with that name'} on this chain. Check it for typos, or register a new DID.`,
     }
   }
-
-  if (role === choice.role) {
-    if (canSignIn) return { status: 'match', actual, message: `${who} holds the ${choice.title} role.` }
-    return { status: 'no-did', actual, message: `${who} holds the ${choice.title} role but has no active DID, so it cannot sign in. Pick another account.` }
+  const owner = shortAddress(resolved.controller)
+  if (!account) {
+    return { status: 'connect', message: `Connect MetaMask with the account that controls this DID (${owner}).` }
   }
-
-  if (role === ROLE.NONE) {
+  if (account.toLowerCase() !== resolved.controller.toLowerCase()) {
     return {
-      status: 'mismatch', actual,
-      message: hasDID
-        ? `${who} holds no role yet, not ${choice.title}. Pick another account, or go back and choose New user.`
-        : `${who} has no DID and no role, so it is not a ${choice.title} account. Pick another account, or go back and choose New user to register it.`,
+      status: 'switch',
+      message: `MetaMask has ${shortAddress(account)} selected, but this DID is controlled by ${owner}. ` +
+        `Open MetaMask and switch to the account ${owner}; this page updates by itself. ` +
+        'If that account is not in your MetaMask, you cannot sign in with this DID.',
     }
   }
+  const role = Number(resolved.role)
   return {
-    status: 'mismatch', actual,
-    message: `${who} holds the ${roleLabel(role)} role, not ${choice.title}. Pick another account, or go back and choose ${roleLabel(role)}.`,
+    status: 'match',
+    message: role === ROLE.NONE
+      ? `${owner} controls this DID. It has no role yet: you can sign in, and an Admin or Manager can give it one.`
+      : `${owner} controls this DID and holds the ${roleLabel(role)} role.`,
   }
 }
 
@@ -98,7 +109,7 @@ export function explainWalletError(e) {
     }
   }
   if (code === 4001 || code === 'ACTION_REJECTED' || /user rejected/i.test(text)) {
-    return { kind: 'rejected', message: 'You closed MetaMask without choosing an account. Click Try again to open the account picker.' }
+    return { kind: 'rejected', message: 'You closed MetaMask without connecting an account. Click Try again.' }
   }
   return { kind: 'other', message: e?.shortMessage || text || 'MetaMask could not connect.' }
 }

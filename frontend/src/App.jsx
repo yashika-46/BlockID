@@ -21,8 +21,7 @@ import Login from './pages/Login'
 const ANY_ROLE = [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]
 
 // Routes follow the permission matrix in the architecture. The first screen (/) is the
-// role-first login page: pick a role, pick the account for it in MetaMask, sign in with its
-// DID. Every other page needs that session, except the public /verify pages, which need no
+// DID login page: enter your DID, confirm with the MetaMask account that controls it, sign. Every other page needs that session, except the public /verify pages, which need no
 // wallet at all. A new user registers a DID on the login page itself (F13); a signed-in
 // wallet with no role (NONE) can open Dashboard, Profile and Identity.
 export default function App() {

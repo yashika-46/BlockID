@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const request = require("supertest");
 const { loadFixture } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 const { seededPlatform, Role } = require("../helpers/fixtures");
-const { closeBackends, startBackend, signIn, siweMessage } = require("./helpers");
+const { closeBackends, startBackend, signIn, siweMessage, didOf } = require("./helpers");
 
 describe("Backend: SIWE login (Phase 3)", function () {
   afterEach(closeBackends);
@@ -84,6 +84,68 @@ describe("Backend: SIWE login (Phase 3)", function () {
     const { res } = await signIn(app, outsider);
     expect(res.status).to.equal(403);
     expect(res.body.error).to.match(/DID/);
+  });
+
+  it("reports the DID the session signed in with", async function () {
+    const { app, manager } = await fixture();
+    const { agent, res } = await signIn(app, manager);
+    expect(res.body.did).to.equal(didOf(manager.address));
+    const me = await agent.get("/api/auth/me").expect(200);
+    expect(me.body.did).to.equal(didOf(manager.address));
+  });
+
+  it("accepts the DID in any letter case", async function () {
+    const { app, user } = await fixture();
+    const did = `did:ethr:0x7a69:${user.address}`; // checksummed hex
+    const { res } = await signIn(app, user, { resources: [did] });
+    expect(res.status).to.equal(200);
+    expect(res.body.did).to.equal(didOf(user.address));
+  });
+
+  it("gate: refuses a login message that names no DID", async function () {
+    const { app, user } = await fixture();
+    const { res } = await signIn(app, user, { resources: undefined });
+    expect(res.status).to.equal(400);
+    expect(res.body.error).to.match(/must name the DID/);
+  });
+
+  it("gate: refuses someone else's DID, even with a valid signature of your own", async function () {
+    const { app, user, manager } = await fixture();
+    const { res } = await signIn(app, user, { resources: [didOf(manager.address)] });
+    expect(res.status).to.equal(403);
+    expect(res.body.error).to.match(/controlled by another account/);
+  });
+
+  it("gate: refuses a DID that is not registered", async function () {
+    const { app, user, outsider } = await fixture();
+    const { res } = await signIn(app, user, { resources: [didOf(outsider.address)] });
+    expect(res.status).to.equal(403);
+    expect(res.body.error).to.match(/not registered/);
+  });
+
+  it("gate: refuses a revoked DID", async function () {
+    const { app, user, platformCore } = await fixture();
+    await platformCore.connect(user).revokeIdentity();
+    const { res } = await signIn(app, user);
+    expect(res.status).to.equal(403);
+    expect(res.body.error).to.match(/not registered or has been revoked/);
+  });
+
+  it("after a key rotation the DID signs in with its new controller, not the old key", async function () {
+    const { app, user, outsider, platformCore } = await fixture();
+    const did = didOf(user.address);
+    await platformCore.connect(user).rotateKey(outsider.address, `0x${outsider.address.slice(2)}`);
+    const old = await signIn(app, user, { resources: [did] });
+    expect(old.res.status).to.equal(403);
+    const fresh = await signIn(app, outsider, { resources: [did] });
+    expect(fresh.res.status).to.equal(200);
+    expect(fresh.res.body.did).to.equal(did);
+  });
+
+  it("gate: refuses naming two DIDs", async function () {
+    const { app, user, manager } = await fixture();
+    const { res } = await signIn(app, user, { resources: [didOf(user.address), didOf(manager.address)] });
+    expect(res.status).to.equal(400);
   });
 
   it("protected routes need a valid session cookie", async function () {

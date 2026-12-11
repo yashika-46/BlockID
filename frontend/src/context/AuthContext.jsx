@@ -8,10 +8,10 @@ import { api, ApiError } from '../utils/api'
  * (no transaction, no gas); the backend answers with a 15-minute httpOnly cookie.
  * A session only counts for the wallet account that created it.
  *
- * The login page (pages/Login.jsx) asks for a role first and then has MetaMask pick the
- * account. The backend answers with the role it read from the chain; if that is not the role
- * the person asked for, the session is dropped at once. That check only keeps the UI honest:
- * authorization always uses the on-chain role, never the choice made on the login page.
+ * The login page (pages/Login.jsx) asks for the person's DID. The signed message names that
+ * DID (as its Resource), and the backend resolves it on-chain and only accepts the sign-in when
+ * the DID is active and controlled by the signing account. Authorization always uses the role
+ * the chain holds for that account, read again on every request.
  */
 const AuthContext = createContext(null)
 
@@ -51,11 +51,12 @@ export function AuthProvider({ children }) {
   useEffect(() => { setError(null) }, [account])
 
   /**
-   * Signs in as the account picked in MetaMask. With `expectRole` (a ROLE number) the sign-in
-   * only counts if the chain reports that role for the account. Returns true on success.
+   * Signs in with `did`, which must be controlled by the account selected in MetaMask.
+   * MetaMask shows a login message naming the DID; signing it costs nothing. Returns true on
+   * success.
    */
-  const signIn = useCallback(async ({ expectRole } = {}) => {
-    if (!signer || !account) return false
+  const signIn = useCallback(async ({ did }) => {
+    if (!signer || !account || !did) return false
     setError(null)
     setSigningIn(true)
     try {
@@ -63,19 +64,20 @@ export function AuthProvider({ children }) {
       const message = buildSiweMessage({
         domain: window.location.host,
         address: account,
-        statement: 'Sign in to BlockID. This is not a transaction and costs no gas.',
+        statement: `Sign in to BlockID with ${did}. This is not a transaction and costs no gas.`,
         uri: window.location.origin,
         chainId,
         nonce,
         issuedAt: new Date().toISOString(),
         expirationTime: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        resources: [did],
       })
       const signature = await signer.signMessage(message)
       const me = await api('/api/auth/verify', { method: 'POST', body: { message, signature } })
-      if (expectRole !== undefined && Number(me.role) !== Number(expectRole)) {
+      if (me.did !== did) {
         await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {})
         setSession(null)
-        setError(`The chain reports the ${me.roleName} role for this account, not the role you chose, so you were not signed in. Pick another account.`)
+        setError('The backend signed you in with another DID than the one you entered, so the session was dropped. Try again.')
         return false
       }
       setSession(me)
@@ -121,7 +123,9 @@ export function explainSignInError(e, { account, chainId, host }) {
       `Open the app on one of those, or add ${host} to SIWE_DOMAINS in backend/.env and restart the backend.`
   }
   if (/wrong chain/.test(msg)) return `MetaMask is on chain ${chainId}, which this backend does not use. Switch MetaMask to the Hardhat Local network (chain 31337).`
-  if (/register a DID/.test(msg)) return `${short} has no active DID, so it cannot sign in. Choose New user to register it, or pick an account that has one.`
+  if (/controlled by another account/.test(msg)) return `That DID is not controlled by ${short}. In MetaMask, switch to the account that controls it, then sign in again.`
+  if (/not registered or has been revoked/.test(msg)) return 'That DID is not registered on this chain, or it has been revoked. Check it, or register a new DID.'
+  if (/must name the DID/.test(msg)) return 'Enter your DID before signing in.'
   if (/nonce/.test(msg)) return 'That login message expired or was already used. Click Sign in again.'
   if (/signature check failed/.test(msg)) return `The signature did not match ${short}. Make sure MetaMask signs with the account shown here, then try again.`
   return msg

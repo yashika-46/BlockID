@@ -1,57 +1,95 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useWallet } from '../context/WalletContext'
 import { useRole } from '../context/RoleContext'
 import { useAuth } from '../context/AuthContext'
-import { ROLE_BADGE, ROLE_NAME } from '../utils/contracts'
-import { LOGIN_CHOICES, checkRoleChoice } from '../utils/loginFlow'
+import { ROLE, ROLE_BADGE, ROLE_NAME } from '../utils/contracts'
+import { normaliseDidInput, checkDidLogin, shortAddress } from '../utils/loginFlow'
+import { readChain, resolveDid } from '../utils/didResolver'
 import DemoAccounts, { demoAccountOf } from '../components/DemoAccounts'
 import RegisterDID from '../components/RegisterDID'
 
 /**
  * The first screen of the app, and the only one besides the public /verify page that works
- * before sign-in. It is role-first:
+ * before sign-in. Every user holds a unique DID, and that DID is the login name:
  *
- *   1. "Log in as which role?" Admin, Manager, Auditor, User, or New user.
- *   2. Only then MetaMask is asked to show its account picker, so the person chooses the
- *      account for that role. The previously selected account is never used on its own.
- *   3. The page shows that account's DID and its role read from the chain. "Sign in as
- *      <ROLE>" is enabled only when the chain agrees with the chosen role; otherwise it says
- *      which role the account holds and offers to pick another account.
- *   4. Sign-in is a Sign-In with Ethereum signature. The backend reads the role from the
- *      chain again, and so does every API route: the choice made here never authorizes.
+ *   1. The person types their DID (did:ethr:0x7a69:0x… on the local chain).
+ *   2. The page resolves it on-chain and shows its role and the account that controls it.
+ *   3. It compares that account with the one selected in MetaMask. If they differ, it says so
+ *      and asks the person to switch accounts in MetaMask; the page follows the switch.
+ *   4. "Sign in" asks MetaMask to sign a login message that names the DID (no gas). The
+ *      backend checks the signature, resolves the DID on-chain again and requires its
+ *      controller to be the signer. Roles always come from the chain, never from this page.
+ *
+ * New users register a DID here first ("New user? Register a DID").
  */
 export default function Login() {
-  const { account, chainId, chooseAccount, disconnect, loading: picking, error: walletError, errorKind, clearError } = useWallet()
-  const { role, hasDID, didDoc, roleLoading } = useRole()
+  const wallet = useWallet()
+  const { account, connect, chooseAccount, syncSelected, loading: walletBusy, error: walletError, errorKind, clearError } = wallet
+  const { hasDID } = useRole()
   const { signedIn, checking, signIn, signingIn, signOut, error: authError, backendDown } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [choice, setChoice] = useState(null)
   const from = location.state?.from && location.state.from !== '/' ? location.state.from : '/dashboard'
 
-  useEffect(() => { if (signedIn && choice) navigate(from, { replace: true }) }, [signedIn, choice, from, navigate])
+  const [mode, setMode] = useState('did') // did | register
+  const [chain, setChain] = useState(null) // { provider, chainId, prefix }
+  const [chainError, setChainError] = useState(null)
+  const [didInput, setDidInput] = useState('')
+  const [inputError, setInputError] = useState(null)
+  const [resolved, setResolved] = useState(null) // { did, active, controller, role }
+  const [resolving, setResolving] = useState(false)
+  const [started, setStarted] = useState(false) // a DID was entered on this visit
+
+  const loadChain = useCallback(async () => {
+    try {
+      setChain(await readChain())
+      setChainError(null)
+    } catch (e) {
+      setChain(null)
+      setChainError(e.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadChain()
+    if (!window.ethereum) return
+    const onChain = () => { setResolved(null); loadChain() }
+    window.ethereum.on('chainChanged', onChain)
+    return () => window.ethereum.removeListener('chainChanged', onChain)
+  }, [loadChain])
+
+  useEffect(() => { if (signedIn && started) navigate(from, { replace: true }) }, [signedIn, started, from, navigate])
 
   // Already signed in (for example the logo was clicked): go to the app instead.
-  if (signedIn && !choice) return <Navigate to="/dashboard" replace />
+  if (signedIn && !started) return <Navigate to="/dashboard" replace />
 
-  async function pick(c) {
-    // Start clean: drop any earlier session (also one left in a cookie from before a reload)
-    // and the wallet, then let MetaMask ask which account to use.
+  async function lookUp(text) {
+    setInputError(null)
+    setResolved(null)
+    const { did, error } = normaliseDidInput(text, chain?.prefix)
+    if (error) { setInputError(error); return }
+    setDidInput(did)
+    setStarted(true)
+    // Drop any earlier session, so only a fresh signature for this DID signs in.
     await signOut()
-    disconnect()
+    setResolving(true)
+    try {
+      const c = chain || await readChain()
+      // If this site is already connected, compare with the account MetaMask has selected now.
+      if (!account) await syncSelected()
+      setResolved(await resolveDid(c.provider, did))
+    } catch (e) {
+      setInputError(e.message || 'Could not read the DID from the chain.')
+    } finally {
+      setResolving(false)
+    }
+  }
+
+  function pickDid(did) {
+    setMode('did')
     clearError()
-    setChoice(c)
-    await chooseAccount()
-  }
-
-  async function pickAnother() {
-    await signOut()
-    await chooseAccount()
-  }
-
-  function backToRoles() {
-    signOut(); disconnect(); clearError(); setChoice(null)
+    lookUp(did)
   }
 
   return (
@@ -63,19 +101,30 @@ export default function Login() {
           <p className="text-gray-400 text-sm mt-1">Identity, access control and digital assets on the blockchain</p>
         </div>
 
-        {!choice
-          ? <RoleChooser onPick={pick} busy={picking} walletError={walletError} errorKind={errorKind} />
-          : (
-            <AccountStep
-              choice={choice} account={account} chainId={chainId} picking={picking}
-              role={role} hasDID={hasDID} didDoc={didDoc} roleLoading={roleLoading}
-              walletError={walletError} errorKind={errorKind}
-              authError={authError} backendDown={backendDown} checking={checking} signingIn={signingIn}
-              onPick={() => (account ? pickAnother() : chooseAccount())}
-              onBack={backToRoles}
-              onSignIn={() => signIn({ expectRole: choice.role })}
-            />
-          )}
+        {chainError && <p className="card border-yellow-800 text-yellow-300 text-sm mb-4" role="alert">{chainError}</p>}
+
+        {mode === 'did' ? (
+          <DidStep
+            prefix={chain?.prefix} didInput={didInput} setDidInput={v => { setDidInput(v); setInputError(null) }}
+            inputError={inputError} resolving={resolving} resolved={resolved}
+            account={account} chainId={chain?.chainId} walletBusy={walletBusy}
+            walletError={walletError} errorKind={errorKind}
+            authError={authError} backendDown={backendDown} checking={checking} signingIn={signingIn}
+            onLookUp={() => lookUp(didInput)}
+            onConnect={connect} onPick={chooseAccount}
+            onSignIn={() => signIn({ did: resolved.did })}
+            onRegister={() => { clearError(); setMode('register') }}
+          />
+        ) : (
+          <RegisterStep
+            account={account} walletBusy={walletBusy} walletError={walletError} errorKind={errorKind}
+            onPick={chooseAccount} onBack={() => { clearError(); setMode('did') }} onUseDid={pickDid}
+          />
+        )}
+
+        {chain?.chainId === 31337 && (
+          <div className="card mt-6"><DemoAccounts provider={chain.provider} chainId={chain.chainId} account={account} onUse={pickDid} refresh={`${mode}:${hasDID}:${resolved?.did}`} /></div>
+        )}
 
         <p className="text-center text-sm text-gray-500 mt-8">
           Checking someone's credential? <Link to="/verify" className="text-brand-400 hover:underline">Verify a token</Link> without signing in.
@@ -85,115 +134,95 @@ export default function Login() {
   )
 }
 
-function RoleChooser({ onPick, busy, walletError, errorKind }) {
-  return (
-    <div>
-      <h2 className="text-xl font-semibold text-white text-center mb-1">Log in as which role?</h2>
-      <p className="text-gray-400 text-sm text-center mb-6">
-        Choose a role. MetaMask then opens so you can pick the account that holds it.
-      </p>
-      <div className="grid sm:grid-cols-2 gap-3" role="list">
-        {LOGIN_CHOICES.map(c => (
-          <button key={c.key} role="listitem" onClick={() => onPick(c)} disabled={busy}
-            className={`card text-left hover:border-brand-500 transition-colors disabled:opacity-50 ${c.key === 'NEW' ? 'sm:col-span-2 border-dashed' : ''}`}>
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">{c.icon}</span>
-              <div>
-                <div className="font-semibold text-white">{c.key === 'NEW' ? 'New user: register a DID' : c.title}</div>
-                <div className="text-xs text-gray-400">{c.desc}</div>
-              </div>
-            </div>
-          </button>
-        ))}
-      </div>
-      {walletError && <WalletError message={walletError} kind={errorKind} />}
-    </div>
-  )
-}
-
-function AccountStep({
-  choice, account, chainId, picking, role, hasDID, didDoc, roleLoading,
-  walletError, errorKind, authError, backendDown, checking, signingIn, onPick, onBack, onSignIn,
+function DidStep({
+  prefix, didInput, setDidInput, inputError, resolving, resolved, account, chainId, walletBusy,
+  walletError, errorKind, authError, backendDown, checking, signingIn,
+  onLookUp, onConnect, onPick, onSignIn, onRegister,
 }) {
-  const header = (
-    <div className="flex items-center justify-between mb-4">
-      <div className="text-sm text-gray-400">
-        Logging in as <span className="text-white font-semibold">{choice.icon} {choice.title}</span>
-      </div>
-      <button onClick={onBack} disabled={picking || signingIn} className="text-sm text-brand-400 hover:underline disabled:opacity-50">
-        ← Choose another role
-      </button>
-    </div>
-  )
-
-  // Waiting for MetaMask, or MetaMask did not give an account.
-  if (!account) {
-    return (
-      <div>
-        {header}
-        <div className="card">
-          {picking ? (
-            <p className="text-gray-300 text-sm">
-              🦊 MetaMask is open. Pick the account that holds the <b>{choice.title}</b> role
-              {choice.key === 'NEW' ? ' (or the new account you want to register)' : ''} and click Connect.
-            </p>
-          ) : (
-            <p className="text-gray-300 text-sm">No account picked yet.</p>
-          )}
-          {walletError && <WalletError message={walletError} kind={errorKind} />}
-          {!picking && (
-            <button onClick={onPick} className="btn-primary mt-4">🦊 {walletError ? 'Try again' : 'Open MetaMask'}</button>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  const check = roleLoading ? null : checkRoleChoice({ choice, role, hasDID, account })
-  const demo = chainId === 31337 && demoAccountOf(account)
-  const did = hasDID ? didDoc?.did : null
-  const signLabel = choice.key === 'NEW' ? 'Sign in as new user' : `Sign in as ${ROLE_NAME[choice.role]}`
+  const check = resolved ? checkDidLogin({ resolved, account }) : null
+  const owner = resolved?.controller
+  const demo = chainId === 31337 && owner && demoAccountOf(owner)
+  const busy = walletBusy || signingIn
+  const signLabel = resolved && resolved.role !== ROLE.NONE ? `Sign in as ${ROLE_NAME[resolved.role]}` : 'Sign in'
 
   return (
     <div>
-      {header}
-      <div className="card mb-4">
-        <div className="text-xs text-gray-500 mb-2">Account picked in MetaMask</div>
-        <div className="font-mono text-sm text-white break-all" data-testid="picked-account">{account}</div>
-        {demo && <div className="text-xs text-gray-500 mt-1">Hardhat account #{demo.n} ({demo.label} in the demo)</div>}
-        <div className="grid grid-cols-[7rem_1fr] gap-y-2 text-sm mt-4">
-          <div className="text-gray-500">On-chain role</div>
-          <div>{roleLoading ? <span className="text-gray-400">reading from chain…</span> : <span className={ROLE_BADGE[role]}>{ROLE_NAME[role]}</span>}</div>
-          <div className="text-gray-500">DID</div>
-          <div className="font-mono text-xs break-all">
-            {roleLoading ? <span className="text-gray-400">…</span>
-              : did ? <span className="text-brand-300">{did}</span>
-              : <span className="text-yellow-400 font-sans text-sm">not registered</span>}
-          </div>
+      <form className="card mb-4" onSubmit={e => { e.preventDefault(); onLookUp() }}>
+        <h2 className="text-xl font-semibold text-white mb-1">Sign in with your DID</h2>
+        <p className="text-gray-400 text-sm mb-4">
+          Your DID is your login name. Enter it, then confirm with the MetaMask account that controls it.
+        </p>
+        <label htmlFor="did" className="text-xs text-gray-400 mb-1 block">Your DID</label>
+        <div className="flex gap-2">
+          <input id="did" name="did" className="input font-mono text-sm flex-1" autoComplete="username" spellCheck={false}
+            placeholder={`${prefix || 'did:ethr:'}0x…`} value={didInput} onChange={e => setDidInput(e.target.value)} disabled={resolving || busy} />
+          <button type="submit" className="btn-primary whitespace-nowrap disabled:opacity-50" disabled={resolving || busy || !didInput.trim()}>
+            {resolving ? 'Looking up…' : 'Continue'}
+          </button>
         </div>
-      </div>
+        {inputError && <p className="text-red-400 text-sm mt-2" role="alert">{inputError}</p>}
+        <p className="text-xs text-gray-500 mt-3">
+          New user? <button type="button" onClick={onRegister} className="text-brand-400 hover:underline">Register a DID</button> first.
+        </p>
+      </form>
 
-      {check && (
-        <div className={`card mb-4 ${check.status === 'match' ? 'border-green-800' : 'border-yellow-800'}`} role="status" data-testid="role-check">
-          <p className={`text-sm ${check.status === 'match' ? 'text-green-300' : 'text-yellow-300'}`}>
-            {check.status === 'match' ? '✅ ' : '⚠️ '}{check.message}
-          </p>
-          {check.status === 'register' && <div className="mt-4"><RegisterDID /></div>}
+      {resolved && (
+        <div className="card mb-4" data-testid="did-details">
+          <div className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+            <div className="text-gray-500">DID</div>
+            <div className="font-mono text-xs break-all text-brand-300">{resolved.did}</div>
+            <div className="text-gray-500">Status</div>
+            <div>{resolved.active ? <span className="text-green-400">active</span> : <span className="text-yellow-400">not found or revoked</span>}</div>
+            {resolved.active && <>
+              <div className="text-gray-500">Controlled by</div>
+              <div className="font-mono text-xs break-all text-white">
+                {owner}{demo && <span className="font-sans text-gray-500"> (Hardhat account #{demo.n}, {demo.label})</span>}
+              </div>
+              <div className="text-gray-500">On-chain role</div>
+              <div><span className={ROLE_BADGE[resolved.role]}>{ROLE_NAME[resolved.role]}</span></div>
+              <div className="text-gray-500">In MetaMask</div>
+              <div className="font-mono text-xs break-all" data-testid="metamask-account">
+                {account || <span className="font-sans text-gray-400">not connected</span>}
+              </div>
+            </>}
+          </div>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3 mb-3">
-        <button onClick={onSignIn} disabled={!check || check.status !== 'match' || signingIn || checking || picking}
-          className="btn-primary text-base px-6 py-2.5 disabled:opacity-50">
-          {signingIn ? 'Confirm in MetaMask…' : signLabel}
-        </button>
-        <button onClick={onPick} disabled={picking || signingIn} className="btn-secondary disabled:opacity-50" title="Opens MetaMask's account picker">
-          {picking ? 'MetaMask is open…' : '🦊 Pick another account'}
-        </button>
-      </div>
+      {check && (
+        <div className={`card mb-4 ${check.status === 'match' ? 'border-green-800' : 'border-yellow-800'}`} role="status" data-testid="did-check">
+          <p className={`text-sm ${check.status === 'match' ? 'text-green-300' : 'text-yellow-300'}`}>
+            {check.status === 'match' ? '✅ ' : '⚠️ '}{check.message}
+          </p>
+        </div>
+      )}
+
+      {check && (
+        <div className="flex flex-wrap gap-3 mb-3">
+          {check.status === 'match' && (
+            <button onClick={onSignIn} disabled={busy || checking} className="btn-primary text-base px-6 py-2.5 disabled:opacity-50">
+              {signingIn ? 'Confirm in MetaMask…' : signLabel}
+            </button>
+          )}
+          {check.status === 'connect' && (
+            <button onClick={onConnect} disabled={busy} className="btn-primary text-base px-6 py-2.5 disabled:opacity-50">
+              {walletBusy ? 'MetaMask is open…' : '🦊 Connect MetaMask'}
+            </button>
+          )}
+          {check.status === 'switch' && (
+            <button onClick={onPick} disabled={busy} className="btn-secondary disabled:opacity-50"
+              title="Opens MetaMask's account picker, for an account not yet connected to this site">
+              {walletBusy ? 'MetaMask is open…' : `🦊 Connect ${shortAddress(owner)} in MetaMask`}
+            </button>
+          )}
+          {check.status === 'not-found' && (
+            <button onClick={onRegister} className="btn-secondary">Register a new DID</button>
+          )}
+        </div>
+      )}
       {check?.status === 'match' && (
         <p className="text-xs text-gray-500 mb-3">
-          MetaMask will ask you to sign a login message. It is not a transaction and costs no gas.
+          MetaMask will ask you to sign a login message naming this DID. It is not a transaction and costs no gas.
         </p>
       )}
 
@@ -202,8 +231,45 @@ function AccountStep({
       {backendDown && !authError && (
         <p className="text-yellow-400 text-sm mb-3">The backend is not running. In a new terminal run <code className="font-mono">npm run backend</code>.</p>
       )}
+    </div>
+  )
+}
 
-      {chainId === 31337 && <div className="card mt-4"><DemoAccounts /></div>}
+function RegisterStep({ account, walletBusy, walletError, errorKind, onPick, onBack, onUseDid }) {
+  const { hasDID, didDoc, roleLoading } = useRole()
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-semibold text-white">Register a new DID</h2>
+        <button onClick={onBack} disabled={walletBusy} className="text-sm text-brand-400 hover:underline disabled:opacity-50">← Back to sign in</button>
+      </div>
+      <div className="card">
+        {!account ? (
+          <>
+            <p className="text-gray-300 text-sm">
+              {walletBusy
+                ? '🦊 MetaMask is open. Pick the account that should own the new DID and click Connect.'
+                : 'Choose the MetaMask account that should own your new DID. It must not have a DID yet.'}
+            </p>
+            {!walletBusy && <button onClick={onPick} className="btn-primary mt-4">🦊 {walletError ? 'Try again' : 'Choose account in MetaMask'}</button>}
+          </>
+        ) : (
+          <>
+            <div className="text-xs text-gray-500 mb-1">Account in MetaMask</div>
+            <div className="font-mono text-sm text-white break-all mb-4">{account}</div>
+            {roleLoading ? <p className="text-gray-400 text-sm">Reading from chain…</p>
+              : hasDID ? (
+                <div>
+                  <p className="text-green-300 text-sm mb-1">✅ This account's DID (keep it, it is your login name):</p>
+                  <p className="font-mono text-xs text-brand-300 break-all mb-4" data-testid="own-did">{didDoc?.did}</p>
+                  <button onClick={() => onUseDid(didDoc.did)} className="btn-primary">Sign in with this DID</button>
+                </div>
+              ) : <RegisterDID />}
+            <button onClick={onPick} disabled={walletBusy} className="btn-secondary mt-4 disabled:opacity-50">🦊 Choose another account</button>
+          </>
+        )}
+        {walletError && <WalletError message={walletError} kind={errorKind} />}
+      </div>
     </div>
   )
 }
