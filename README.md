@@ -61,7 +61,7 @@ blockid/
 │   └── PlatformCore.sol      — Main entry point, ties everything together, emits audit events
 ├── scripts/
 │   ├── deploy.js             — Deploys all 4 contracts to the blockchain
-│   └── seed.js               — Creates demo accounts, roles, and assets for presentation
+│   ├── seed.js               — Creates demo accounts, roles, and assets for presentation
 │   └── local-launcher.js     — Port/deploy checks used by start-local.bat and stop-local.bat
 ├── backend/src/              — API: SIWE login, indexer, vault, verifier, VC issuer (npm run backend)
 ├── test/
