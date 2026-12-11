@@ -38,7 +38,7 @@ Every single action — registering an identity, assigning a role, minting an as
 |-------|-----------|---------|
 | Smart Contracts | Solidity 0.8.x | Business logic on the blockchain |
 | Blockchain (local) | Hardhat Network | Local Ethereum node for development |
-| Contract and API Testing | Hardhat + Chai + Supertest | 194 tests, including a real Safe 2-of-3 and 8 attack demos |
+| Contract and API Testing | Hardhat + Chai + Supertest | 227 tests, including a real Safe 2-of-3 and 8 attack demos |
 | Security tooling | Slither, Mythril, Solhint, solidity-coverage, Foundry | Static analysis, fuzzing and invariants (Phase 5) |
 | Frontend | React 18 + Vite | User interface |
 | Web3 Library | ethers.js v6 | Connects frontend to blockchain |
@@ -304,6 +304,8 @@ Until you sign in, every page except the public **Verify** page sends you back t
 
 ## Demo Walkthrough — What to Show
 
+For a step-by-step script of every tab in the top bar (which DID to log in with, what to click, what appears and what it means in plain words, plus a talking script and likely examiner questions), see **[docs/demo-tab-by-tab.md](docs/demo-tab-by-tab.md)**.
+
 Switch between roles to demonstrate each one: click **Sign out** in the top bar, enter the next account's DID on the login page (or click **Use DID** in the demo list), switch MetaMask to that account, and sign in again:
 
 | Account | Role | What You Can Do |
@@ -337,7 +339,7 @@ To verify all smart contract logic works correctly:
 npx hardhat test
 ```
 
-Expected output: **194 passing** (141 contract tests, including the 10 Phase 5 attack-demo tests, and 53 backend tests in `test/backend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the four base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
+Expected output: **227 passing** (141 contract tests, including the 10 Phase 5 attack-demo tests, 73 backend tests in `test/backend/` and 13 login-flow tests in `test/frontend/`). `test/BypassGate.test.js` is the Phase 1 gate: it calls every state-changing function of the four base contracts directly and expects each to revert, and checks that every PlatformCore action emits exactly one `AuditEntry`.
 
 ---
 
