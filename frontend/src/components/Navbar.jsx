@@ -22,15 +22,18 @@ const NAV = [
 export default function Navbar() {
   const { account, disconnect } = useWallet()
   const { role } = useRole()
-  const { signedIn, signIn, signOut, error: authError } = useAuth()
+  const { signedIn, signOut } = useAuth()
   const { pathname } = useLocation()
 
-  const links = account ? NAV.filter(n => n.roles.includes(role)) : NAV.filter(n => n.to === '/verify')
+  // Before sign-in only Identity (to register a DID) and the public Verify page are reachable.
+  const links = account && signedIn
+    ? NAV.filter(n => n.roles.includes(role))
+    : NAV.filter(n => n.to === '/verify' || (account && n.to === '/identity'))
 
   return (
     <nav className="bg-gray-900 border-b border-gray-800 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 flex items-center h-16 gap-6">
-        <Link to={account ? '/dashboard' : '/'} className="flex items-center gap-2 font-bold text-lg text-brand-400">
+        <Link to={account ? (signedIn ? '/dashboard' : '/login') : '/'} className="flex items-center gap-2 font-bold text-lg text-brand-400">
           🔐 BlockID
         </Link>
         <div className="flex gap-1 flex-1 overflow-x-auto">
@@ -53,9 +56,9 @@ export default function Navbar() {
             <span className={ROLE_BADGE[role]}>{ROLE_NAME[role]}</span>
             <span className="text-gray-400 text-sm font-mono">{shortenAddress(account)}</span>
             {signedIn ? (
-              <button onClick={signOut} className="btn-secondary text-sm py-1" title="End the backend session">Sign out</button>
+              <button onClick={signOut} className="btn-secondary text-sm py-1" title="End the session; you can then sign in as another account">Sign out</button>
             ) : (
-              <button onClick={signIn} className="btn-secondary text-sm py-1" title="Sign-In with Ethereum">Sign in</button>
+              <Link to="/login" className="btn-primary text-sm py-1" title="Sign in with your DID">Sign in</Link>
             )}
             <button onClick={() => { signOut(); disconnect() }} className="btn-secondary text-sm py-1">Disconnect</button>
           </div>
@@ -63,9 +66,6 @@ export default function Navbar() {
           <Link to="/" className="btn-secondary text-sm py-1">Connect wallet</Link>
         )}
       </div>
-      {authError && !signedIn && (
-        <div className="bg-red-950 text-red-300 text-xs px-4 py-1 text-center">Sign-in failed: {authError}</div>
-      )}
     </nav>
   )
 }

@@ -56,8 +56,12 @@ function createAuth({ db, chain, config }) {
     } catch {
       throw fail(400, "not a valid EIP-4361 message");
     }
-    if (!config.siweDomains.includes(message.domain)) {
-      throw fail(401, `domain ${message.domain} is not accepted`);
+    if (!config.siweDomains.includes(String(message.domain).toLowerCase())) {
+      throw fail(
+        401,
+        `domain ${message.domain} is not accepted. Open the app at an allowed address, or add ` +
+          `${message.domain} to SIWE_DOMAINS in backend/.env and restart the backend`
+      );
     }
     const chainId = await chain.chainId();
     if (Number(message.chainId) !== chainId) {

@@ -77,7 +77,7 @@ STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure
 | STRIDE | Threat | Mitigation | Evidence |
 | --- | --- | --- | --- |
 | S | A captured SIWE message and signature are replayed to log in as someone else. | The nonce is issued by the server, valid for 5 minutes, and consumed atomically on first use; the message must name this domain and chain. | `test/backend/Auth.test.js` "replayed"; demo A4 |
-| S | A phishing site collects a SIWE signature for BlockID. | The signed message names its domain; the backend accepts only its own. | `test/backend/Auth.test.js` "another domain" |
+| S | A phishing site collects a SIWE signature for BlockID. | The signed message names its domain; the backend accepts only an exact host:port from `SIWE_DOMAINS`. The local default lists loopback addresses only (localhost and 127.0.0.1 on ports 3000 to 3010, 5173, 4173); a deployment sets its own host. | `test/backend/Auth.test.js` "another domain"; `test/backend/SiweDomains.test.js` |
 | E | A revoked role keeps working until the session cookie expires. | The JWT only names the address; every protected route reads the role live from RBACManager. | `backend/src/auth.js` `requireRole` |
 | I | The session token is stolen by page script. | 15-minute JWT in an httpOnly, SameSite=Strict cookie. | `test/backend/Auth.test.js` |
 | I | Vault contents leak from the database. | AES-256-GCM per record with its own data key; erasure deletes the key (crypto-shredding). | `test/backend/Vault.test.js` |

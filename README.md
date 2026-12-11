@@ -276,19 +276,21 @@ You can rename them in MetaMask: click the three dots → Account details → ed
 ### Step 8 — Open the App
 
 1. Open Chrome or Edge
-2. Go to: **http://localhost:3000**
-3. Click **Connect MetaMask**
-4. MetaMask will pop up asking for permission — click Connect
+2. Go to: **http://localhost:3000** (or the address Vite printed, such as http://localhost:3001 when 3000 is busy)
+3. Click **Connect MetaMask** to use the account currently selected in MetaMask, or **Choose account…** to pick which account (and so which role) to use
+4. MetaMask will pop up asking for permission — tick the account you want and click Connect
 
-You are now connected as whichever account is active in MetaMask. Then click **Sign in** in the top bar and sign the message (free, no gas). Sign-in is needed for Credentials, Vault and the Audit filters, and lasts 15 minutes.
+After connecting you land on the **Sign in** page. It shows the connected account, its **DID** and its **role**, both read from the blockchain. Click **Sign in as this DID**; MetaMask asks you to sign a login message (free, no gas, not a transaction). Then the Dashboard opens. Until you sign in, every other page sends you back to the Sign in page; only **Verify** (public) and **Identity** (for an account with no DID, to register one) work without it. Sign-in lasts 15 minutes.
 
-Reloading the page disconnects the app: click **Connect MetaMask** and **Sign in** again. Switching account in MetaMask is picked up without a reload, but sign in again as the new account.
+The role comes from the account, so you cannot pick a role in the app: you pick the account that holds it. That is why it shows **ADMIN** when Account #0 is selected. To sign in as another role, click **🦊 Switch account** on the Sign in page, tick that role's account in MetaMask (untick the others) and click Connect; the page updates to that account's DID and role. The page also lists the demo accounts and their current roles. An account with no DID gets a **Register a DID** button instead; after registering, it comes back to the Sign in page.
+
+Reloading the page disconnects the app: click **Connect MetaMask** and **Sign in** again. Switching account (in MetaMask or with Switch account) ends the session and returns to the Sign in page for the new account: a session only counts for the account that created it. **Sign out** in the top bar does the same.
 
 ---
 
 ## Demo Walkthrough — What to Show
 
-Switch between accounts in MetaMask to demonstrate each role:
+Switch between accounts to demonstrate each role: click **Sign out** in the top bar, then on the Sign in page click **🦊 Switch account** (or change the account in MetaMask itself), and sign in again:
 
 | Account | Role | What You Can Do |
 |---------|------|----------------|
@@ -489,7 +491,19 @@ See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of 
 → In MetaMask → Settings → Advanced → Reset Account. This clears the nonce cache.
 
 **"Sign in" fails, or Credentials, Vault or Audit filters say the backend is unreachable**
-→ Start the backend in its own window: `npm run backend`. The frontend reaches it through the Vite proxy, so open the app at `http://localhost:3000`, not at another address.
+→ Start the backend in its own window: `npm run backend`. The frontend reaches it through the Vite proxy, so open the app at the address Vite prints (`http://localhost:3000`, or 3001, 3002… when 3000 is busy).
+
+**"Sign-in failed: domain localhost:3001 is not accepted" (after confirming in MetaMask)**
+→ The login message names the address the page was opened at, and the backend only accepts addresses on its list, so a copy of the message cannot be used by another site. By default it accepts `localhost` and `127.0.0.1` on ports 3000 to 3010 (Vite moves to 3001, 3002… when 3000 is busy), 5173 and 4173. Pull the latest code and restart the backend. For any other address, add it to `SIWE_DOMAINS` in `backend/.env` (copy `backend/.env.example`; ranges like `localhost:3000-3010` work) and restart the backend. On a real deployment set `SIWE_DOMAINS` to the site's own host only.
+
+**"Sign in" signs in as the Admin, but I wanted another role**
+→ The app signs in as the account selected in MetaMask, and Account #0 is the Admin. On the Sign in page (or after **Sign out**) click **🦊 Switch account**, tick the account for the role you want (#1 Manager, #2 Auditor, #3 or #4 User) and click Connect, then **Sign in as this DID**. If that account is not in MetaMask yet, import its key (Step 7).
+
+**"You cancelled the signature in MetaMask"**
+→ Reject was clicked in MetaMask. Nothing was sent; click Sign in again and choose Sign (or Confirm).
+
+**"… has no active DID, so it cannot sign in"**
+→ Only accounts with a DID (or the Admin) can sign in. Click **Register a DID** on the Sign in page, or switch to a seeded account.
 
 **`git pull` says "Your local changes to the following files would be overwritten"**
 → They are the ABI files `deploy.js` rewrites. Run `git restore frontend/src/abis`, pull again, then redeploy (Step 5).
@@ -498,4 +512,4 @@ See [docs/threat-model.md](docs/threat-model.md) for the STRIDE threat model of 
 → The local chain starts empty every time. Redeploy and reseed (Step 5), then in MetaMask → Settings → Advanced → **Clear activity tab data** (older versions: Reset Account) for each imported account. The backend notices the new chain and rebuilds its index on its own.
 
 **Port 3000 already in use**
-→ Run `npx kill-port 3000` or change the port in `frontend/vite.config.js`
+→ Vite starts on 3001 instead, which works for sign-in too. To get 3000 back, run `npx kill-port 3000`.
