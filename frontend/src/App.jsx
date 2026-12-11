@@ -17,12 +17,15 @@ import Profile from './pages/Profile'
 import Vault from './pages/Vault'
 import Verify from './pages/Verify'
 import Credentials from './pages/Credentials'
+import Login from './pages/Login'
 
 const ANY_ROLE = [ROLE.ADMIN, ROLE.MANAGER, ROLE.AUDITOR, ROLE.USER]
 
-// Routes follow the permission matrix in the architecture. A connected wallet with no
-// role yet (NONE) can still open Dashboard, Profile and Identity, so a new user can
-// register their own DID (F13). /verify needs no wallet at all.
+// Routes follow the permission matrix in the architecture. After connecting MetaMask the
+// user lands on /login and signs in with their DID; every gated page needs that session.
+// A wallet with no DID yet may open Identity without one, to register it (F13), and a
+// wallet with no role (NONE) can open Dashboard, Profile and Identity. /verify needs no
+// wallet at all.
 export default function App() {
   return (
     <WalletProvider>
@@ -31,6 +34,7 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/" element={<Landing />} />
+              <Route path="/login" element={<Login />} />
               <Route path="/verify" element={<Verify />} />
               <Route path="/verify/vc" element={<Verify mode="vc" />} />
               <Route path="/verify/vc/:hash" element={<Verify mode="vc" />} />
@@ -38,7 +42,7 @@ export default function App() {
               <Route path="/dashboard" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Dashboard /></RoleGate>} />
               <Route path="/profile" element={<RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Profile /></RoleGate>} />
               <Route path="/identity" element={
-                <RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]}><Identity /></RoleGate>
+                <RoleGate allowedRoles={[...ANY_ROLE, ROLE.NONE]} allowWithoutDID><Identity /></RoleGate>
               } />
               <Route path="/assets" element={
                 <RoleGate allowedRoles={[ROLE.ADMIN, ROLE.MANAGER]}><Assets /></RoleGate>

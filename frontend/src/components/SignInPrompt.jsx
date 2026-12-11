@@ -1,10 +1,12 @@
 import React from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useRole } from '../context/RoleContext'
 
 /** Shown by pages that need a backend session. */
 export default function SignInPrompt({ what }) {
-  const { signIn, error, backendDown } = useAuth()
+  const { error, backendDown } = useAuth()
+  const location = useLocation()
   const { hasDID, role } = useRole()
   return (
     <div className="card max-w-lg">
@@ -15,7 +17,7 @@ export default function SignInPrompt({ what }) {
       {!hasDID && role !== 0 && (
         <p className="text-yellow-400 text-sm mb-4">Register your DID on the Identity page first.</p>
       )}
-      <button onClick={signIn} className="btn-primary">Sign in with Ethereum</button>
+      <Link to="/login" state={{ from: location.pathname }} className="btn-primary inline-block">Go to sign-in</Link>
       {backendDown && (
         <p className="mt-3 text-yellow-400 text-sm">
           The backend is not running. In a new terminal run <code className="font-mono">npm run backend</code>.

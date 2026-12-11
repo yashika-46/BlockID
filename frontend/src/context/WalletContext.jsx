@@ -13,7 +13,12 @@ export function WalletProvider({ children }) {
   const [error, setError] = useState(null)
   const [contractsReady, setContractsReady] = useState(false)
 
-  const connect = useCallback(async () => {
+  /**
+   * Connects MetaMask. With { choose: true } MetaMask first shows its account picker
+   * (wallet_requestPermissions), so the user picks which account, and so which role, to use
+   * instead of whichever account was connected last.
+   */
+  const connect = useCallback(async ({ choose = false } = {}) => {
     if (!window.ethereum) {
       setError('MetaMask not found. Please install it.')
       return
@@ -22,8 +27,9 @@ export function WalletProvider({ children }) {
     setError(null)
     try {
       const prov = new ethers.BrowserProvider(window.ethereum)
-      await prov.send('eth_requestAccounts', [])
-      const sign = await prov.getSigner()
+      if (choose) await prov.send('wallet_requestPermissions', [{ eth_accounts: {} }])
+      const accounts = await prov.send('eth_requestAccounts', [])
+      const sign = await prov.getSigner(accounts[0])
       const addr = await sign.getAddress()
       const network = await prov.getNetwork()
 
@@ -35,9 +41,34 @@ export function WalletProvider({ children }) {
       setChainId(Number(network.chainId))
       setContractsReady(true)
     } catch (e) {
-      setError(e.message || 'Connection failed')
+      setError(isUserRejection(e) ? 'You closed the MetaMask request. Click Connect to try again.' : (e.shortMessage || e.message || 'Connection failed'))
     } finally {
       setLoading(false)
+    }
+  }, [])
+
+  /**
+   * Opens MetaMask's account picker so the user can choose another account (for example the
+   * Manager or Auditor demo account). The app follows the account MetaMask then reports.
+   * Returns the newly selected address, or null if the user closed the picker.
+   */
+  const switchAccount = useCallback(async () => {
+    if (!window.ethereum) return null
+    setError(null)
+    try {
+      await window.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
+      const accounts = await window.ethereum.request({ method: 'eth_accounts' })
+      if (!accounts.length) return null
+      const prov = new ethers.BrowserProvider(window.ethereum)
+      const sign = await prov.getSigner(accounts[0])
+      const addr = await sign.getAddress()
+      setProvider(prov)
+      setSigner(sign)
+      setAccount(addr)
+      return addr
+    } catch (e) {
+      if (!isUserRejection(e)) setError(e.message || 'Could not switch account')
+      return null
     }
   }, [])
 
@@ -81,7 +112,7 @@ export function WalletProvider({ children }) {
     <WalletContext.Provider value={{
       account, provider, signer, chainId,
       loading, error, contractsReady,
-      connect, disconnect
+      connect, disconnect, switchAccount
     }}>
       {children}
     </WalletContext.Provider>
@@ -89,3 +120,8 @@ export function WalletProvider({ children }) {
 }
 
 export const useWallet = () => useContext(WalletContext)
+
+/** True when the user pressed Cancel/Reject in MetaMask (EIP-1193 code 4001). */
+export function isUserRejection(e) {
+  return e?.code === 4001 || e?.code === 'ACTION_REJECTED' || e?.info?.error?.code === 4001 || e?.error?.code === 4001
+}

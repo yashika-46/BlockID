@@ -4,7 +4,7 @@
  */
 require("dotenv").config({ path: require("path").join(__dirname, "../.env"), quiet: true });
 const { ethers } = require("ethers");
-const { loadConfig } = require("./config");
+const { loadConfig, DEFAULT_SIWE_DOMAINS } = require("./config");
 const { openDb } = require("./db");
 const { loadDeployment, createChain } = require("./chain");
 const { Indexer } = require("./indexer");
@@ -37,7 +37,7 @@ async function main() {
     console.log(`BlockID backend on http://${config.host}:${config.port}`);
     console.log(`  database: ${db.engine === "postgres" ? "PostgreSQL (DATABASE_URL)" : `PGlite in ${config.pgliteDir}`}`);
     console.log(`  chain ${network.chainId} at ${config.rpcUrl}, indexer waits ${config.confirmations} confirmations`);
-    console.log(`  SIWE domains: ${config.siweDomains.join(", ")}`);
+    console.log(`  sign-in accepted from: ${process.env.SIWE_DOMAINS || DEFAULT_SIWE_DOMAINS}`);
   });
 
   const shutdown = async () => {

@@ -20,6 +20,10 @@ export function RoleProvider({ children }) {
     }
     let cancelled = false
     async function fetch() {
+      // Forget the previous account's answers before reading the new one's.
+      setRole(ROLE.NONE)
+      setHasDID(false)
+      setDidDoc(null)
       setRoleLoading(true)
       try {
         const rbac = getContract('RBACManager', signer)
@@ -34,6 +38,8 @@ export function RoleProvider({ children }) {
         if (has) {
           const doc = await did.getDIDDocument(account)
           if (!cancelled) setDidDoc(doc)
+        } else {
+          setDidDoc(null)
         }
       } catch {
         // contracts not deployed yet
@@ -54,10 +60,7 @@ export function RoleProvider({ children }) {
       const [r, has] = await Promise.all([rbac.getRole(account), did.hasDID(account)])
       setRole(Number(r))
       setHasDID(has)
-      if (has) {
-        const doc = await did.getDIDDocument(account)
-        setDidDoc(doc)
-      }
+      setDidDoc(has ? await did.getDIDDocument(account) : null)
     } catch {}
     setRoleLoading(false)
   }

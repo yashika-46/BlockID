@@ -4,7 +4,7 @@ import { useWallet } from '../context/WalletContext'
 
 export default function Landing() {
   const { account, connect, loading, error } = useWallet()
-  if (account) return <Navigate to="/dashboard" replace />
+  if (account) return <Navigate to="/login" replace />
 
   return (
     <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center px-4">
@@ -33,9 +33,19 @@ export default function Landing() {
           ))}
         </div>
 
-        <button onClick={connect} disabled={loading} className="btn-primary text-lg px-8 py-3">
-          {loading ? 'Connecting…' : '🦊 Connect MetaMask'}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button onClick={() => connect()} disabled={loading} className="btn-primary text-lg px-8 py-3">
+            {loading ? 'Connecting…' : '🦊 Connect MetaMask'}
+          </button>
+          <button onClick={() => connect({ choose: true })} disabled={loading} className="btn-secondary px-5 py-3"
+            title="Opens MetaMask's account picker">
+            Choose account…
+          </button>
+        </div>
+        <p className="mt-3 text-xs text-gray-500">
+          Connect uses the account selected in MetaMask. To use another role (Manager, Auditor, User), click
+          Choose account and pick that role's account. The next page shows the account's DID and role before you sign in.
+        </p>
         {error && <p className="mt-4 text-red-400 text-sm">{error}</p>}
         <p className="mt-6 text-sm text-gray-500">
           Checking someone's credential? <Link to="/verify" className="text-brand-400 hover:underline">Verify a token</Link> with no wallet.
