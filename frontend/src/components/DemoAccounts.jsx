@@ -38,7 +38,7 @@ export default function DemoAccounts() {
   return (
     <div>
       <div className="text-xs text-gray-500 mb-2">
-        Demo accounts on this local chain. To sign in as one, click Switch account and pick it in MetaMask
+        Demo accounts on this local chain and their roles. Pick the one for your role in MetaMask
         (import its key first, README Step 7).
       </div>
       <table className="w-full text-xs">
@@ -52,7 +52,7 @@ export default function DemoAccounts() {
                 <td className="py-1 px-2">{a.label}</td>
                 <td className="py-1 px-2 font-mono">{shortenAddress(a.address)}</td>
                 <td className="py-1 px-2">{r === undefined ? '' : <span className={ROLE_BADGE[r]}>{ROLE_NAME[r]}</span>}</td>
-                <td className="py-1 px-2 text-right">{current ? 'connected' : ''}</td>
+                <td className="py-1 px-2 text-right">{current ? 'picked' : ''}</td>
               </tr>
             )
           })}

@@ -8,8 +8,10 @@ import { api, ApiError } from '../utils/api'
  * (no transaction, no gas); the backend answers with a 15-minute httpOnly cookie.
  * A session only counts for the wallet account that created it.
  *
- * Which account signs in is the account selected in MetaMask; the role is whatever that
- * account holds on chain. To sign in as another role, switch account (pages/Login.jsx).
+ * The login page (pages/Login.jsx) asks for a role first and then has MetaMask pick the
+ * account. The backend answers with the role it read from the chain; if that is not the role
+ * the person asked for, the session is dropped at once. That check only keeps the UI honest:
+ * authorization always uses the on-chain role, never the choice made on the login page.
  */
 const AuthContext = createContext(null)
 
@@ -48,8 +50,11 @@ export function AuthProvider({ children }) {
   // A new account starts with a clean slate: an error about the previous one no longer applies.
   useEffect(() => { setError(null) }, [account])
 
-  /** Signs in as the account selected in MetaMask. Returns true on success. */
-  const signIn = useCallback(async () => {
+  /**
+   * Signs in as the account picked in MetaMask. With `expectRole` (a ROLE number) the sign-in
+   * only counts if the chain reports that role for the account. Returns true on success.
+   */
+  const signIn = useCallback(async ({ expectRole } = {}) => {
     if (!signer || !account) return false
     setError(null)
     setSigningIn(true)
@@ -67,6 +72,12 @@ export function AuthProvider({ children }) {
       })
       const signature = await signer.signMessage(message)
       const me = await api('/api/auth/verify', { method: 'POST', body: { message, signature } })
+      if (expectRole !== undefined && Number(me.role) !== Number(expectRole)) {
+        await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {})
+        setSession(null)
+        setError(`The chain reports the ${me.roleName} role for this account, not the role you chose, so you were not signed in. Pick another account.`)
+        return false
+      }
       setSession(me)
       setBackendDown(false)
       return true
@@ -80,6 +91,7 @@ export function AuthProvider({ children }) {
   }, [signer, account, chainId])
 
   const signOut = useCallback(async () => {
+    setError(null)
     await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {})
     setSession(null)
   }, [])
@@ -100,7 +112,7 @@ export const useAuth = () => useContext(AuthContext)
 /** Turns a failed sign-in into a message that says what happened and what to do. */
 export function explainSignInError(e, { account, chainId, host }) {
   const short = account ? `${account.slice(0, 6)}…${account.slice(-4)}` : 'this account'
-  if (isUserRejection(e)) return 'You cancelled the signature in MetaMask. Nothing was sent; click Sign in to try again.'
+  if (isUserRejection(e)) return 'You cancelled the signature in MetaMask. Nothing was sent; click Sign in again.'
   if (!(e instanceof ApiError)) return e?.shortMessage || e?.message || 'Sign-in failed'
   const msg = e.message || ''
   if (e.status === 0) return 'The backend is not running. In a new terminal run: npm run backend'
@@ -109,7 +121,7 @@ export function explainSignInError(e, { account, chainId, host }) {
       `Open the app on one of those, or add ${host} to SIWE_DOMAINS in backend/.env and restart the backend.`
   }
   if (/wrong chain/.test(msg)) return `MetaMask is on chain ${chainId}, which this backend does not use. Switch MetaMask to the Hardhat Local network (chain 31337).`
-  if (/register a DID/.test(msg)) return `${short} has no active DID, so it cannot sign in. Register it on the Identity page, or switch to an account that has one.`
+  if (/register a DID/.test(msg)) return `${short} has no active DID, so it cannot sign in. Choose New user to register it, or pick an account that has one.`
   if (/nonce/.test(msg)) return 'That login message expired or was already used. Click Sign in again.'
   if (/signature check failed/.test(msg)) return `The signature did not match ${short}. Make sure MetaMask signs with the account shown here, then try again.`
   return msg

@@ -10,12 +10,14 @@ export function RoleProvider({ children }) {
   const [hasDID, setHasDID] = useState(false)
   const [didDoc, setDidDoc] = useState(null)
   const [roleLoading, setRoleLoading] = useState(false)
+  const [loadedFor, setLoadedFor] = useState(null) // the account the answers above belong to
 
   useEffect(() => {
     if (!account || !signer || !contractsReady) {
       setRole(ROLE.NONE)
       setHasDID(false)
       setDidDoc(null)
+      setLoadedFor(null)
       return
     }
     let cancelled = false
@@ -33,6 +35,7 @@ export function RoleProvider({ children }) {
           did.hasDID(account)
         ])
         if (cancelled) return
+        setLoadedFor(account)
         setRole(Number(r))
         setHasDID(has)
         if (has) {
@@ -43,6 +46,7 @@ export function RoleProvider({ children }) {
         }
       } catch {
         // contracts not deployed yet
+        if (!cancelled) setLoadedFor(account)
       } finally {
         if (!cancelled) setRoleLoading(false)
       }
@@ -66,7 +70,12 @@ export function RoleProvider({ children }) {
   }
 
   return (
-    <RoleContext.Provider value={{ role, hasDID, didDoc, roleLoading, refresh }}>
+    <RoleContext.Provider value={{
+      role, hasDID, didDoc, refresh,
+      // Also "loading" in the render between an account switch and the effect above starting,
+      // so nobody acts on the previous account's role.
+      roleLoading: roleLoading || Boolean(account && loadedFor !== account),
+    }}>
       {children}
     </RoleContext.Provider>
   )
