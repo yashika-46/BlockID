@@ -17,13 +17,46 @@ export function WalletProvider({ children }) {
   const [contractsReady, setContractsReady] = useState(false)
 
   /**
-   * Asks MetaMask which account to use: opens MetaMask's account picker
-   * (wallet_requestPermissions) every time, so the app never silently reuses whichever
-   * account was selected before. Returns the picked address, or null if nothing was picked
-   * (then `error` and `errorKind` say why). Only one request runs at a time: MetaMask itself
-   * refuses a second one with "already pending" (-32002).
+   * Connects MetaMask. `pick: false` (connect) uses the account currently selected in
+   * MetaMask, asking MetaMask to connect it if this site is not connected yet
+   * (eth_requestAccounts). `pick: true` (chooseAccount) always opens MetaMask's account
+   * picker (wallet_requestPermissions). Returns the address, or null if nothing was
+   * connected (then `error` and `errorKind` say why). Only one request runs at a time:
+   * MetaMask itself refuses a second one with "already pending" (-32002).
+   *
+   * Connecting never signs in: the login page checks the account against the DID the person
+   * typed, and sign-in needs a signature.
    */
-  const chooseAccount = useCallback(async () => {
+  /** Uses `address` from MetaMask: builds its signer and loads the contracts. */
+  const adopt = useCallback(async (address) => {
+    const prov = new ethers.BrowserProvider(window.ethereum)
+    const sign = await prov.getSigner(address)
+    const addr = await sign.getAddress()
+    const network = await prov.getNetwork()
+    await loadContractData()
+    setProvider(prov)
+    setSigner(sign)
+    setAccount(addr)
+    setChainId(Number(network.chainId))
+    setContractsReady(true)
+    return addr
+  }, [])
+
+  /**
+   * Reads the account currently selected in MetaMask, if this site is already connected,
+   * without opening MetaMask (eth_accounts). Returns it, or null.
+   */
+  const syncSelected = useCallback(async () => {
+    if (!window.ethereum) return null
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_accounts' })
+      return accounts?.length ? await adopt(accounts[0]) : null
+    } catch {
+      return null
+    }
+  }, [adopt])
+
+  const open = useCallback(async ({ pick }) => {
     if (!window.ethereum) {
       const { kind, message } = explainWalletError('missing')
       setError(message); setErrorKind(kind)
@@ -38,24 +71,17 @@ export function WalletProvider({ children }) {
     setLoading(true)
     setError(null); setErrorKind(null)
     try {
-      await window.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
-      const accounts = await window.ethereum.request({ method: 'eth_accounts' })
-      if (!accounts?.length) {
-        throw new Error('MetaMask returned no account. In the picker, tick one account and click Connect.')
+      let accounts
+      if (pick) {
+        await window.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
+        accounts = await window.ethereum.request({ method: 'eth_accounts' })
+      } else {
+        accounts = await window.ethereum.request({ method: 'eth_requestAccounts' })
       }
-      const prov = new ethers.BrowserProvider(window.ethereum)
-      const sign = await prov.getSigner(accounts[0])
-      const addr = await sign.getAddress()
-      const network = await prov.getNetwork()
-
-      await loadContractData()
-
-      setProvider(prov)
-      setSigner(sign)
-      setAccount(addr)
-      setChainId(Number(network.chainId))
-      setContractsReady(true)
-      return addr
+      if (!accounts?.length) {
+        throw new Error('MetaMask returned no account. In MetaMask, tick one account and click Connect.')
+      }
+      return await adopt(accounts[0])
     } catch (e) {
       const { kind, message } = explainWalletError(e)
       setError(message); setErrorKind(kind)
@@ -64,7 +90,10 @@ export function WalletProvider({ children }) {
       pickingRef.current = false
       setLoading(false)
     }
-  }, [])
+  }, [adopt])
+
+  const connect = useCallback(() => open({ pick: false }), [open])
+  const chooseAccount = useCallback(() => open({ pick: true }), [open])
 
   const clearError = useCallback(() => { setError(null); setErrorKind(null) }, [])
 
@@ -86,11 +115,7 @@ export function WalletProvider({ children }) {
         return
       }
       try {
-        const prov = new ethers.BrowserProvider(window.ethereum)
-        const sign = await prov.getSigner(accounts[0])
-        setProvider(prov)
-        setSigner(sign)
-        setAccount(await sign.getAddress())
+        await adopt(accounts[0])
       } catch {
         disconnect()
       }
@@ -102,13 +127,13 @@ export function WalletProvider({ children }) {
       window.ethereum.removeListener('accountsChanged', handleAccounts)
       window.ethereum.removeListener('chainChanged', handleChain)
     }
-  }, [disconnect])
+  }, [disconnect, adopt])
 
   return (
     <WalletContext.Provider value={{
       account, provider, signer, chainId,
       loading, error, errorKind, contractsReady,
-      chooseAccount, disconnect, clearError
+      connect, chooseAccount, syncSelected, disconnect, clearError
     }}>
       {children}
     </WalletContext.Provider>

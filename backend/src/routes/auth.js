@@ -13,9 +13,9 @@ module.exports = function authRoutes({ auth, chain }) {
 
   r.post("/verify", async (req, res, next) => {
     try {
-      const { address, standing } = await auth.verifyLogin(req.body?.message, req.body?.signature);
+      const { address, did, standing } = await auth.verifyLogin(req.body?.message, req.body?.signature);
       auth.issueSession(res, address);
-      res.json({ address, role: standing.role, roleName: standing.roleName, hasDID: standing.hasDID });
+      res.json({ address, did, role: standing.role, roleName: standing.roleName, hasDID: standing.hasDID });
     } catch (e) {
       if (e.status) return res.status(e.status).json({ error: e.message });
       next(e);
@@ -29,8 +29,8 @@ module.exports = function authRoutes({ auth, chain }) {
 
   r.get("/me", auth.authenticate, async (req, res, next) => {
     try {
-      const s = await chain.standingOf(req.user.address);
-      res.json({ address: s.address, role: s.role, roleName: s.roleName, hasDID: s.hasDID });
+      const [s, did] = await Promise.all([chain.standingOf(req.user.address), chain.didOf(req.user.address)]);
+      res.json({ address: s.address, did, role: s.role, roleName: s.roleName, hasDID: s.hasDID });
     } catch (e) {
       next(e);
     }

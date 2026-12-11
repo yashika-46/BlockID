@@ -3,9 +3,10 @@
  *
  *  - GET  /api/auth/nonce   issues a random nonce, valid once, for 5 minutes.
  *  - POST /api/auth/verify  checks the signed message: signature, domain, chain ID,
- *    expiry, then consumes the nonce atomically (a replayed message finds it used), then
- *    requires an active DID (or the admin seat). On success it sets a 15-minute JWT in an
- *    httpOnly, SameSite=Strict cookie.
+ *    expiry, then consumes the nonce atomically (a replayed message finds it used). The
+ *    message must name the DID being signed in with as its one Resource: the DID is
+ *    resolved on-chain and must be active and controlled by the signing address. On
+ *    success it sets a 15-minute JWT in an httpOnly, SameSite=Strict cookie.
  *
  * The JWT only says who signed in. Roles are never taken from it: every protected route
  * reads the caller's role live from RBACManager (requireRole), so a revoked role or DID
@@ -17,6 +18,11 @@ const { SiweMessage, generateNonce } = require("siwe");
 const { ethers } = require("ethers");
 
 const COOKIE = "blockid_session";
+
+/** DIDs are stored with lowercase hex; accept any case on input. */
+function normaliseDid(did) {
+  return String(did).trim().toLowerCase();
+}
 
 function createAuth({ db, chain, config }) {
   const nonceTtlMs = config.nonceTtlSeconds * 1000;
@@ -79,11 +85,25 @@ function createAuth({ db, chain, config }) {
       throw fail(401, "nonce is unknown, expired or already used");
     }
     const address = ethers.getAddress(message.address);
-    const standing = await chain.standingOf(address);
-    if (!standing.hasDID && !standing.isAdmin) {
-      throw fail(403, "register a DID before signing in");
+
+    // The DID the person typed on the login page travels inside the signed message, so it
+    // is covered by the signature. It must resolve on-chain to an active DID whose current
+    // controller is the signer: knowing someone's DID is not enough to sign in as them.
+    const dids = (message.resources || []).filter((r) => /^did:/i.test(r));
+    if (dids.length !== 1) {
+      throw fail(400, "the login message must name the DID you sign in with (one did: resource)");
     }
-    return { address, standing };
+    const did = normaliseDid(dids[0]);
+    const resolved = await chain.resolveDid(did);
+    // A revoked DID no longer resolves, so both cases land here.
+    if (!resolved.exists || !resolved.active) {
+      throw fail(403, `${did} is not registered or has been revoked: register a DID before signing in`);
+    }
+    if (resolved.controller !== address) {
+      throw fail(403, `${did} is controlled by another account, not ${address}`);
+    }
+    const standing = await chain.standingOf(address);
+    return { address, did, standing };
   }
 
   function issueSession(res, address) {
@@ -144,4 +164,4 @@ function createAuth({ db, chain, config }) {
   return { issueNonce, verifyLogin, issueSession, clearSession, authenticate, requireRole, COOKIE };
 }
 
-module.exports = { createAuth, COOKIE };
+module.exports = { createAuth, normaliseDid, COOKIE };

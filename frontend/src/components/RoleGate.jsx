@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 
 /**
  * Shows `children` only to a connected, signed-in wallet whose live (on-chain) role is in
- * `allowedRoles`. Without a session it sends the user to the role-first login page (/) and
+ * `allowedRoles`. Without a session it sends the user to the DID login page (/) and
  * back here after signing in. Include ROLE.NONE to admit wallets that hold no role yet.
  * This only shapes the UI; the contracts and the backend enforce the same rules on their own.
  */

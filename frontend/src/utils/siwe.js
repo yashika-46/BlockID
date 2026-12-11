@@ -6,7 +6,7 @@
  */
 import { ethers } from 'ethers'
 
-export function buildSiweMessage({ domain, address, statement, uri, chainId, nonce, issuedAt, expirationTime }) {
+export function buildSiweMessage({ domain, address, statement, uri, chainId, nonce, issuedAt, expirationTime, resources }) {
   const lines = [
     `${domain} wants you to sign in with your Ethereum account:`,
     ethers.getAddress(address),
@@ -20,5 +20,6 @@ export function buildSiweMessage({ domain, address, statement, uri, chainId, non
     `Issued At: ${issuedAt}`,
   ]
   if (expirationTime) lines.push(`Expiration Time: ${expirationTime}`)
+  if (resources?.length) lines.push('Resources:', ...resources.map(r => `- ${r}`))
   return lines.join('\n')
 }

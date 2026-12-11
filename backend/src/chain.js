@@ -65,6 +65,27 @@ function createChain(provider, deployment) {
     return { address, role: r, roleName: ROLE_NAME[r], hasDID, isAdmin };
   }
 
+  /**
+   * Resolves a DID string on-chain: { did, exists, active, controller }. DID strings are
+   * stored in lowercase hex, so the lookup is exact; callers normalise first.
+   */
+  async function resolveDid(did) {
+    const [controller, doc] = await didRegistry.resolveDID(did);
+    const exists = Number(doc.createdAt) > 0;
+    return {
+      did,
+      exists,
+      active: exists && Boolean(doc.active),
+      controller: exists ? ethers.getAddress(controller) : null
+    };
+  }
+
+  /** The DID string `address` currently controls, or null. */
+  async function didOf(address) {
+    if (!(await didRegistry.hasDID(address))) return null;
+    return (await didRegistry.getDIDDocument(address)).did;
+  }
+
   async function chainId() {
     return Number((await provider.getNetwork()).chainId);
   }
@@ -84,6 +105,8 @@ function createChain(provider, deployment) {
     credentialRegistry,
     platformCore,
     standingOf,
+    resolveDid,
+    didOf,
     chainId,
     now,
     deployBlock: Number(addresses.deployBlock || 0)

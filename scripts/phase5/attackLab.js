@@ -502,7 +502,9 @@ function createLab(hre) {
           version: "1",
           chainId,
           nonce: body.nonce,
-          issuedAt: new Date().toISOString()
+          issuedAt: new Date().toISOString(),
+          // The DID the manager typed on the login page.
+          resources: [await f.didRegistry.getDIDDocument(manager.address).then((d) => d.did)]
         }).prepareMessage();
         const signature = await manager.signMessage(message);
         const login = await victim.post("/api/auth/verify").send({ message, signature });

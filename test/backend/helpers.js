@@ -69,9 +69,17 @@ async function startBackend(ctx, { confirmations = 0, config: overrides } = {}) 
   return { app, db, chain, indexer, vault, config };
 }
 
-/** Builds an EIP-4361 message for `signer`. */
+/** The DID the platform gives `address` on the Hardhat chain (before any key rotation). */
+const didOf = (address) => `did:ethr:0x7a69:${address.toLowerCase()}`;
+
+/**
+ * Builds an EIP-4361 message for `signer`. It names the signer's own DID as its Resource,
+ * as the login page does; pass `resources` to name another DID, or `resources: undefined`
+ * to leave it out.
+ */
 function siweMessage(address, nonce, overrides = {}) {
   return new SiweMessage({
+    resources: [didOf(address)],
     domain: DOMAIN,
     address,
     statement: "Sign in to BlockID",
@@ -97,4 +105,4 @@ async function signIn(app, signer, overrides = {}) {
   return { agent, res, message, signature };
 }
 
-module.exports = { startBackend, closeBackends, signIn, siweMessage, deploymentOf, DOMAIN };
+module.exports = { startBackend, closeBackends, signIn, siweMessage, deploymentOf, didOf, DOMAIN };
