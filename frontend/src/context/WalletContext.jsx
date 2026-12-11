@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { ethers } from 'ethers'
 import { loadContractData } from '../utils/contracts'
+import { explainWalletError } from '../utils/loginFlow'
 
 const WalletContext = createContext(null)
 
@@ -11,24 +12,38 @@ export function WalletProvider({ children }) {
   const [chainId, setChainId] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [errorKind, setErrorKind] = useState(null) // pending | rejected | missing | other
+  const pickingRef = useRef(false)
   const [contractsReady, setContractsReady] = useState(false)
 
   /**
-   * Connects MetaMask. With { choose: true } MetaMask first shows its account picker
-   * (wallet_requestPermissions), so the user picks which account, and so which role, to use
-   * instead of whichever account was connected last.
+   * Asks MetaMask which account to use: opens MetaMask's account picker
+   * (wallet_requestPermissions) every time, so the app never silently reuses whichever
+   * account was selected before. Returns the picked address, or null if nothing was picked
+   * (then `error` and `errorKind` say why). Only one request runs at a time: MetaMask itself
+   * refuses a second one with "already pending" (-32002).
    */
-  const connect = useCallback(async ({ choose = false } = {}) => {
+  const chooseAccount = useCallback(async () => {
     if (!window.ethereum) {
-      setError('MetaMask not found. Please install it.')
-      return
+      const { kind, message } = explainWalletError('missing')
+      setError(message); setErrorKind(kind)
+      return null
     }
+    if (pickingRef.current) {
+      const { kind, message } = explainWalletError({ code: -32002 })
+      setError(message); setErrorKind(kind)
+      return null
+    }
+    pickingRef.current = true
     setLoading(true)
-    setError(null)
+    setError(null); setErrorKind(null)
     try {
+      await window.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
+      const accounts = await window.ethereum.request({ method: 'eth_accounts' })
+      if (!accounts?.length) {
+        throw new Error('MetaMask returned no account. In the picker, tick one account and click Connect.')
+      }
       const prov = new ethers.BrowserProvider(window.ethereum)
-      if (choose) await prov.send('wallet_requestPermissions', [{ eth_accounts: {} }])
-      const accounts = await prov.send('eth_requestAccounts', [])
       const sign = await prov.getSigner(accounts[0])
       const addr = await sign.getAddress()
       const network = await prov.getNetwork()
@@ -40,37 +55,18 @@ export function WalletProvider({ children }) {
       setAccount(addr)
       setChainId(Number(network.chainId))
       setContractsReady(true)
+      return addr
     } catch (e) {
-      setError(isUserRejection(e) ? 'You closed the MetaMask request. Click Connect to try again.' : (e.shortMessage || e.message || 'Connection failed'))
+      const { kind, message } = explainWalletError(e)
+      setError(message); setErrorKind(kind)
+      return null
     } finally {
+      pickingRef.current = false
       setLoading(false)
     }
   }, [])
 
-  /**
-   * Opens MetaMask's account picker so the user can choose another account (for example the
-   * Manager or Auditor demo account). The app follows the account MetaMask then reports.
-   * Returns the newly selected address, or null if the user closed the picker.
-   */
-  const switchAccount = useCallback(async () => {
-    if (!window.ethereum) return null
-    setError(null)
-    try {
-      await window.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
-      const accounts = await window.ethereum.request({ method: 'eth_accounts' })
-      if (!accounts.length) return null
-      const prov = new ethers.BrowserProvider(window.ethereum)
-      const sign = await prov.getSigner(accounts[0])
-      const addr = await sign.getAddress()
-      setProvider(prov)
-      setSigner(sign)
-      setAccount(addr)
-      return addr
-    } catch (e) {
-      if (!isUserRejection(e)) setError(e.message || 'Could not switch account')
-      return null
-    }
-  }, [])
+  const clearError = useCallback(() => { setError(null); setErrorKind(null) }, [])
 
   const disconnect = useCallback(() => {
     setAccount(null)
@@ -111,8 +107,8 @@ export function WalletProvider({ children }) {
   return (
     <WalletContext.Provider value={{
       account, provider, signer, chainId,
-      loading, error, contractsReady,
-      connect, disconnect, switchAccount
+      loading, error, errorKind, contractsReady,
+      chooseAccount, disconnect, clearError
     }}>
       {children}
     </WalletContext.Provider>

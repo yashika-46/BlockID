@@ -15,9 +15,9 @@ export default function SignInPrompt({ what }) {
         Your wallet signs a one-time login message (Sign-In with Ethereum). It is not a transaction and costs no gas.
       </p>
       {!hasDID && role !== 0 && (
-        <p className="text-yellow-400 text-sm mb-4">Register your DID on the Identity page first.</p>
+        <p className="text-yellow-400 text-sm mb-4">This account has no DID yet: on the login page choose New user to register one.</p>
       )}
-      <Link to="/login" state={{ from: location.pathname }} className="btn-primary inline-block">Go to sign-in</Link>
+      <Link to="/" state={{ from: location.pathname }} className="btn-primary inline-block">Go to the login page</Link>
       {backendDown && (
         <p className="mt-3 text-yellow-400 text-sm">
           The backend is not running. In a new terminal run <code className="font-mono">npm run backend</code>.
